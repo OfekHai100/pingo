@@ -1,0 +1,119 @@
+{
+  "annotations": {"list": []},
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 0,
+  "id": null,
+  "links": [],
+  "liveNow": false,
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "זמן הלוך-חזור ממוצע (ms)",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+      "fieldConfig": {"defaults": {"unit": "ms"}, "overrides": []},
+      "targets": [
+        {"refId": "A", "expr": "pinger_target_rtt_ms{ip=\"$ip\"} > 0", "legendFormat": "זמן הלוך-חזור ממוצע", "range": true}
+      ],
+      "options": {"legend": {"displayMode": "table", "placement": "bottom"}, "tooltip": {"mode": "single"}}
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "אובדן מנות (%)",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+      "fieldConfig": {"defaults": {"unit": "percent"}, "overrides": []},
+      "targets": [
+        {"refId": "A", "expr": "pinger_target_loss_pct{ip=\"$ip\"}", "legendFormat": "אובדן", "range": true}
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "ג'יטר (ms)",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
+      "fieldConfig": {"defaults": {"unit": "ms"}, "overrides": []},
+      "targets": [
+        {"refId": "A", "expr": "pinger_target_jitter_ms{ip=\"$ip\"}", "legendFormat": "ג'יטר", "range": true}
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "מצב (0=לא פעיל, 1=לא יציב, 2=פעיל)",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
+      "fieldConfig": {"defaults": {"decimals": 0}, "overrides": []},
+      "targets": [
+        {"refId": "A", "expr": "pinger_target_status{ip=\"$ip\"}", "legendFormat": "מצב", "range": true}
+      ]
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "זמן מאז בדיקה אחרונה (ש')",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"h": 6, "w": 12, "x": 0, "y": 16},
+      "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []},
+      "targets": [
+        {"refId": "A", "expr": "time() - pinger_target_last_check_unix{ip=\"$ip\"}", "legendFormat": "גיל", "range": false}
+      ],
+      "options": {"reduceOptions": {"values": false, "calcs": ["lastNotNull"], "fields": ""}, "orientation": "auto", "textMode": "value"}
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "זמינות נוכחית",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"h": 6, "w": 12, "x": 12, "y": 16},
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {"type": "value", "options": {"0": {"text": "לא פעיל"}, "1": {"text": "לא יציב"}, "2": {"text": "פעיל"}}}
+          ]
+        },
+        "overrides": []
+      },
+      "targets": [
+        {"refId": "A", "expr": "pinger_target_status{ip=\"$ip\"}", "legendFormat": "מצב", "range": false}
+      ],
+      "options": {"reduceOptions": {"values": false, "calcs": ["lastNotNull"], "fields": ""}, "orientation": "auto", "textMode": "value"}
+    }
+  ],
+  "refresh": "10s",
+  "schemaVersion": 39,
+  "style": "dark",
+  "tags": ["pingo", "pinger"],
+  "templating": {
+    "list": [
+      {
+        "current": {},
+        "datasource": {"type": "prometheus", "uid": "prometheus"},
+        "definition": "label_values(pinger_target_status, ip)",
+        "hide": 0,
+        "includeAll": false,
+        "label": "כתובת IP",
+        "multi": false,
+        "name": "ip",
+        "options": [],
+        "query": {"query": "label_values(pinger_target_status, ip)", "refId": "PrometheusVariableQueryEditor-VariableQuery"},
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "sort": 1,
+        "type": "query"
+      }
+    ]
+  },
+  "time": {"from": "now-1h", "to": "now"},
+  "timepicker": {},
+  "timezone": "",
+  "title": "מדדי התקן",
+  "uid": "device-metrics",
+  "version": 4,
+  "weekStart": ""
+}

@@ -1,0 +1,176 @@
+# Pingo Prometheus recording rules
+# Version-controlled at deploy/prometheus-rules/pingo-recording.yml
+#
+# Mounted paths:
+#   Docker Compose dev : /etc/prometheus/rules/pingo-recording.yml
+#   Kubernetes         : /etc/prometheus/pingo-recording.yml
+#   Air-gap bundle     : prometheus/rules/pingo-recording.yml
+#
+# Panel → data-source mapping
+# ─────────────────────────────────────────────────────────────────────────────
+# device-metrics.json   All panels  Local scraped pinger_* metrics
+# device-insights.json  All panels  pingo_* via PostgreSQL remote-read bridge
+# network-health.json   All panels  pingo_* via PostgreSQL remote-read bridge
+#
+# These recording rules add real-time fleet aggregates, freshness indicators,
+# and rolling window summaries that are not available through the remote-read
+# bridge. Do NOT duplicate formulas already exposed as pingo_* metrics by
+# the bridge (pingo_target_up_seconds, pingo_target_breach_count, etc.).
+# ─────────────────────────────────────────────────────────────────────────────
+
+groups:
+
+  # ---------------------------------------------------------------------------
+  # Freshness and explicit NO_DATA
+  # Source: scraped pinger_target_last_check_unix (stable-identity gauge, Prompt 18)
+  # Used by: staleness alerts; future Device Insights overdue overlay
+  # ---------------------------------------------------------------------------
+  - name: pingo.target.freshness
+    interval: 15s
+    rules:
+      # Seconds elapsed since the last completed probe per target.
+      - record: pingo:target:seconds_since_check
+        expr: time() - pinger_target_last_check_unix
+
+      # 1 (bool) when a target has not been probed in > 120 s (~4 UP intervals).
+      # Absent when fresh. Drives NO_DATA overlays without float arithmetic.
+      - record: pingo:target:overdue
+        expr: (time() - pinger_target_last_check_unix) > bool 120
+
+  # ---------------------------------------------------------------------------
+  # Rolling availability and coverage
+  # Source: scraped pinger_target_status (Prompt 18 stable-identity gauge)
+  #
+  # floor(status/2) maps: 0(DOWN)→0, 1(FLICKERING)→0, 2(UP)→1.
+  # avg_over_time of this 0/1 indicator = fraction of samples that were UP.
+  # Not duplicating pingo_target_up_seconds (hourly/daily rollup via bridge).
+  # ---------------------------------------------------------------------------
+  - name: pingo.target.rolling
+    interval: 30s
+    rules:
+      # Per-target rolling availability ratio over the last 5 minutes.
+      - record: pingo:target:avail_ratio_5m
+        expr: avg_over_time(floor(pinger_target_status / 2)[5m:30s])
+
+      # Per-target rolling availability ratio over the last hour.
+      - record: pingo:target:avail_ratio_1h
+        expr: avg_over_time(floor(pinger_target_status / 2)[1h:30s])
+
+  # ---------------------------------------------------------------------------
+  # RTT, loss, and jitter summaries
+  # Source: scraped pinger_target_rtt_ms / _loss_pct / _jitter_ms (Prompt 18)
+  #   pinger_target_rtt_ms  is a Gauge → avg_over_time / max_over_time are valid.
+  #   pinger_rtt_ms         is a Summary → avg_over_time is INVALID; use
+  #                           rate(_sum) / rate(_count) for 5-minute means.
+  # Not duplicating pingo_target_rtt_p50_ms / _p95_ms from the bridge.
+  # ---------------------------------------------------------------------------
+  - name: pingo.target.rtt
+    interval: 30s
+    rules:
+      # Per-target 5-minute rolling average RTT from the stable-identity gauge.
+      - record: pingo:target:rtt_avg_ms_5m
+        expr: avg_over_time(pinger_target_rtt_ms[5m])
+
+      # Per-target 5-minute rolling maximum RTT.
+      - record: pingo:target:rtt_max_ms_5m
+        expr: max_over_time(pinger_target_rtt_ms[5m])
+
+      # Legacy Summary-compatible 5-minute mean RTT (ip-labeled, for
+      # device-metrics.json which still uses pinger_rtt_ms{ip="…"}).
+      # Uses rate() on _sum/_count as required for Prometheus Summary types.
+      - record: pingo:target:rtt_mean_ms_5m_legacy
+        expr: >-
+          rate(pinger_rtt_ms_sum[5m])
+          / clamp_min(rate(pinger_rtt_ms_count[5m]), 0.001)
+
+  - name: pingo.target.loss_jitter
+    interval: 30s
+    rules:
+      - record: pingo:target:loss_max_pct_5m
+        expr: max_over_time(pinger_target_loss_pct[5m])
+
+      - record: pingo:target:jitter_max_ms_5m
+        expr: max_over_time(pinger_target_jitter_ms[5m])
+
+  # ---------------------------------------------------------------------------
+  # Storage growth safeguards
+  # Source: backend PostgreSQL storage collector
+  # ---------------------------------------------------------------------------
+  - name: pingo.storage
+    interval: 5m
+    rules:
+      - alert: PingoDatabaseSizeHigh
+        expr: pinger_database_size_bytes > 20 * 1024 * 1024 * 1024
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Pingo database exceeds 20 GiB"
+          description: "Raw history and indexes are consuming excessive storage."
+
+      - alert: PingoPingHistorySizeHigh
+        expr: >-
+          pinger_ping_history_budget_bytes > 0
+          and
+          pinger_ping_history_size_bytes / pinger_ping_history_budget_bytes > 0.85
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Raw ping history is above 85% of its budget"
+          description: "Automatic retention should shorten before the configured history budget is exceeded."
+
+      - alert: PingoRetentionFloorCannotFit
+        expr: pinger_retention_at_floor == 1
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Minimum raw-history retention cannot fit its budget"
+          description: "Increase the application data budget or reduce the probe write rate."
+
+      - alert: PingoPingHistoryPartitionLarge
+        expr: pinger_ping_history_largest_partition_bytes > 5 * 1024 * 1024 * 1024
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "A weekly ping-history partition exceeds 5 GiB"
+          description: "Raw sample ingestion is growing faster than expected."
+
+      - alert: PingoPingHistoryRetentionOverdue
+        expr: >-
+          pinger_ping_history_oldest_sample_unix > 0
+          and
+          time() - pinger_ping_history_oldest_sample_unix
+          > (pinger_effective_retention_days + 8) * 86400
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Raw ping-history retention cleanup is overdue"
+          description: "The oldest raw sample is beyond the effective retention period plus weekly partition slack."
+
+  # ---------------------------------------------------------------------------
+  # Adaptive scheduler capacity
+  # ---------------------------------------------------------------------------
+  - name: pingo.scheduler.capacity
+    interval: 30s
+    rules:
+      - alert: PingoAdaptiveIntervalAtCeiling
+        expr: pinger_adaptive_at_ceiling == 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Pingo adaptive scheduler reached its {{ $labels.param }} ceiling"
+          description: "Raise workers, lower timeout_ms, or shard the monitored fleet."
+
+      - alert: PingoWorkerLoadHigh
+        expr: pinger_adaptive_headroom_ratio > 0.80
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Estimated Pingo worker utilization exceeds 80%"
+          description: "The current target status mix is consuming most of the scheduler worker pool."

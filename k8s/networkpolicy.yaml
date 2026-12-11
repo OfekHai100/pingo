@@ -1,0 +1,289 @@
+# ============================================================
+# NetworkPolicies
+# Default-deny all pod ingress/egress in pingo, then explicitly allow
+# required UI, metrics, database, DNS, backup, and monitored-target flows.
+# ============================================================
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: pingo
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns-egress
+  namespace: pingo
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        # Minikube's kube-dns ClusterIP. Some CNIs evaluate NetworkPolicy
+        # before service DNAT, so podSelector-only DNS allows can still fail.
+        - ipBlock:
+            cidr: 10.96.0.10/32
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: coredns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-pinger-backend-ingress
+  namespace: pingo
+spec:
+  podSelector:
+    matchLabels:
+      app: pinger-backend
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        # External users via NodePort / ingress controller / kubelet probes.
+        - ipBlock:
+            cidr: 0.0.0.0/0
+        # In-cluster ingress controller and Prometheus scrape traffic.
+        - namespaceSelector: {}
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-grafana-ingress
+  namespace: pingo
+spec:
+  podSelector:
+    matchLabels:
+      app: grafana
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        # Only the pinger-backend proxies requests to Grafana.
+        # Regular users reach Grafana exclusively via the authenticated
+        # /grafana proxy on the backend — not directly on port 3000.
+        # Kubelet probes originate from the host network namespace and
+        # bypass pod-scoped NetworkPolicy in most CNI implementations.
+        - podSelector:
+            matchLabels:
+              app: pinger-backend
+      ports:
+        - protocol: TCP
+          port: 3000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-prometheus-ingress
+  namespace: pingo
+spec:
+  podSelector:
+    matchLabels:
+      app: prometheus
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        # Internal-only: backend (remote-read bridge + proxy scrape) and Grafana
+        # (Prometheus-Direct datasource for fleet-diagnostics dashboard).
+        # Kubelet probes bypass pod NetworkPolicy via the host network namespace.
+        - podSelector:
+            matchLabels:
+              app: pinger-backend
+        - podSelector:
+            matchLabels:
+              app: grafana
+      ports:
+        - protocol: TCP
+          port: 9090
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  # mem-reduction-plan.md Step 1: volstat serves the k8s live free-space
+  # check for the partition-compaction disk-space gate. Only the backend
+  # (which runs the nightly compaction job) may reach it.
+  name: allow-volstat-ingress
+  namespace: pingo
+spec:
+  podSelector:
+    matchLabels:
+      app: volstat
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: pinger-backend
+      ports:
+        - protocol: TCP
+          port: 9101
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-postgres-ingress
+  namespace: pingo
+spec:
+  podSelector:
+    matchLabels:
+      app: postgres
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: pinger-backend
+        - podSelector:
+            matchLabels:
+              app: postgres-backup
+      ports:
+        - protocol: TCP
+          port: 5432
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-pinger-backend-egress
+  namespace: pingo
+spec:
+  podSelector:
+    matchLabels:
+      app: pinger-backend
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: postgres
+      ports:
+        - protocol: TCP
+          port: 5432
+    - to:
+        - podSelector:
+            matchLabels:
+              app: prometheus
+      ports:
+        - protocol: TCP
+          port: 9090
+    - to:
+        # mem-reduction-plan.md Step 1: the nightly compaction job's k8s live
+        # free-space check.
+        - podSelector:
+            matchLabels:
+              app: volstat
+      ports:
+        - protocol: TCP
+          port: 9101
+    - to:
+        # Device monitoring needs arbitrary target egress. No ports means all
+        # protocols/ports supported by the CNI, including ICMP-capable probes.
+        - ipBlock:
+            cidr: 0.0.0.0/0
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-prometheus-egress
+  namespace: pingo
+spec:
+  podSelector:
+    matchLabels:
+      app: prometheus
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: pinger-backend
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-grafana-egress
+  namespace: pingo
+spec:
+  podSelector:
+    matchLabels:
+      app: grafana
+  policyTypes:
+    - Egress
+  egress:
+    # Prometheus-Direct datasource (fleet-diagnostics dashboard)
+    - to:
+        - podSelector:
+            matchLabels:
+              app: prometheus
+      ports:
+        - protocol: TCP
+          port: 9090
+    # Permission-aware query proxy datasource (user-facing dashboards)
+    - to:
+        - podSelector:
+            matchLabels:
+              app: pinger-backend
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-postgres-backup-egress
+  namespace: pingo
+spec:
+  podSelector:
+    matchLabels:
+      app: postgres-backup
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: postgres
+      ports:
+        - protocol: TCP
+          port: 5432

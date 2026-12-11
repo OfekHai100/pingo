@@ -1,0 +1,165 @@
+# Rendered by pinger-setup — do not edit while the stack is running; changes
+# take effect on the next `pinger-setup restart`. Derived from
+# backend/config.example.yaml (the commented reference copy).
+server:
+  # Loopback-only by default avoids requiring a Windows Firewall exception.
+  addr: "{{ .AppHost }}:{{ .AppPort }}"
+  jwt_secret: "{{ .JWTSecret }}"
+  ws_write_buffer: 32768
+  ws_read_buffer:  4096
+
+db:
+  dsn: "postgres://pinger:{{ .DBPassword }}@127.0.0.1:{{ .DBPort }}/pinger?sslmode=disable"
+  # Pool ceiling. resource.enabled sizes the effective pool to the host at
+  # startup, up to this value. Keep under PostgreSQL's max_connections (50).
+  max_conns: 32
+  min_conns: 4
+  max_conn_lifetime_minutes: 30
+  max_conn_idle_time_minutes: 5
+  health_check_period_minutes: 1
+  # Matches the shared_buffers/effective_cache_size written into
+  # {{ .DataDir }}/pgdata/postgresql.conf by the installer (same host-RAM
+  # formula as scripts/postgres-mem-limit.ps1).
+  postgres_mem_limit_mb: {{ .PostgresMemLimitMB }}
+  # mem-reduction-plan.md Step 1 partition-compaction disk-space gate,
+  # sized from this host's free disk space at install time (conservative
+  # half, since free space drifts over time -- see installer/internal/voltune).
+  # Absent entirely (gate disabled, compaction never runs) when install-time
+  # measurement fails or isn't supported on this platform (host_free_space_path's
+  # live check is Windows-only).
+{{- if .VolumeCapacityGB }}
+  volume_capacity_gb: {{ .VolumeCapacityGB }}
+  host_free_space_path: "{{ .HostFreeSpacePath }}"
+{{- end }}
+  temp_file_limit_mb: 2048
+  # Degraded-mode target cache: the backend mirrors the last
+  # successfully-fetched target list here, so a boot with Postgres down still
+  # probes something recent (the data dir always exists in native mode).
+  targets_cache_path: "{{ .DataDir }}/targets_cache.json"
+
+# Degraded-mode static target list: only used when Postgres is unreachable at
+# boot AND targets_cache_path above is missing/unreadable (i.e. before the
+# first-ever successful DB fetch). Ignored in normal operation.
+# fallback_targets:
+#   - ip: "192.168.1.1"
+#     name: "Gateway (fallback)"
+
+ping:
+  interval_seconds: 30
+  interval_up_seconds: 30
+  interval_flickering_seconds: 10
+  interval_down_min_seconds: 10
+  interval_down_max_seconds: 60
+  # Fleet-size-adaptive intervals are on by default; set enabled: false to
+  # fall back to the four scalar interval fields above as fixed values.
+  adaptive:
+    enabled: true
+    target_busy_fraction: 0.40
+    spawn_overhead_ms: 25
+    up_rtt_estimate_ms: 20
+    flick_timeout_fraction: 0.5
+    flick_fleet_fraction: 0.15
+    max_spawn_rate: 400
+    up_min_seconds: 20
+    up_max_seconds: 120
+    flick_min_seconds: 10
+    down_min_floor_seconds: 10
+    down_max_floor_seconds: 60
+    down_max_ceiling_seconds: 600
+  timeout_ms: 1200
+  burst: 3
+  workers: 256
+  per24_rate_limit: 64
+  thresholds:
+    loss_pct: 10
+    jitter_ms: 100
+    success_pct: 80
+    window_size: 10
+    streak_up_to_flick: 3
+    streak_flick_to_up: 3
+    streak_flick_to_down: 1
+    streak_down_to_flick: 2
+  overrides:
+
+prometheus:
+  enable: {{ .PrometheusEnabled }}
+  path: "/metrics"
+{{- if .PrometheusEnabled }}
+  url: "http://127.0.0.1:{{ .PrometheusPort }}"
+{{- end }}
+{{- if .GrafanaEnabled }}
+  grafana_url: "http://127.0.0.1:{{ .GrafanaPort }}/grafana"
+  grafana_key: "{{ .GrafanaServiceKey }}"
+{{- end }}
+
+rollup:
+  enable: true
+  run_at: "02:10"
+  timezone: "Asia/Jerusalem"
+  ping_history_retention_days: 30
+  app_data_budget_gb: 0
+  non_history_reserve_gb: 8
+  ping_history_estimated_row_bytes: 200
+  ping_history_min_retention_days: 7
+  ping_history_hard_floor_days: 1
+  ping_history_pause_threshold_pct: 95
+  ping_history_down_thin_after_hours: 24
+  ping_history_thin_after_hours: 168
+  ping_history_thin_bucket_minutes: 5
+  compactions_per_night: 1
+
+alerts:
+  # Chat/email channels are configured at runtime in Admin > Alert
+  # Notifications; nothing to set here.
+  callback_url: ""
+
+logs:
+  status_change_retention_days: 180
+  audit_retention_days: 90
+
+report:
+  availability_target_pct: 99
+  storage_path: "{{ .DataDir }}/report-artifacts"
+
+# Host-adaptive resource governor: caps Pingo's footprint to a share of this
+# machine. Enabled by the installer because target hardware is unknown; the
+# static values above are the ceilings it can never exceed.
+resource:
+  enabled: {{ .ResourceGovernorEnabled }}
+  data_path: "{{ .DataDir }}"
+  poll_interval_seconds: 60
+  disk:
+    share_of_total: 0.60
+    share_of_available: 0.80
+    margin_gb: 5
+    floor_mb: 512
+  ram:
+    share_of_total: 0.50
+    share_of_available: 0.80
+    margin_mb: 512
+    cap_mb: 4096
+    gomemlimit_fraction: 0.85
+    per_worker_mb: 8
+    worker_ram_share: 0.30
+    critical_margin_mb: 256
+  cpu:
+    workers_per_cpu: 32
+    gomaxprocs_fraction: 1.0
+  db:
+    conns_per_cpu: 2
+    conn_floor: 4
+    per_conn_mb: 12
+    conn_ram_share: 0.25
+  floors:
+    workers: 1
+    gomemlimit_mb: 64
+    burst: 1
+  min_viable:
+    available_ram_mb: 96
+    free_disk_mb: 256
+
+host_network:
+  enabled: true
+  poll_interval_seconds: 30
+  failure_streak_threshold: 3
+  domain_check_enabled: false

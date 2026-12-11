@@ -1,0 +1,152 @@
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    # PostgreSQL's real allocation is ~365 MiB (shared_buffers + backend procs);
+    # the rest of the Docker memory reading is reclaimable file cache. The limit is
+    # host-sized at deploy time (scripts/postgres-mem-limit.ps1 → $env:POSTGRES_MEM_LIMIT)
+    # so the cgroup keeps a host-scaled slice of hot cache while bounding the WSL VM
+    # footprint; the 1.5g fallback applies to a plain `docker compose up`. The script
+    # clamps to [768m, 2g] — floor is ~365 MiB and below ~768m risks OOM-kills during
+    # autovacuum on the large weekly partition + concurrent report queries.
+    mem_limit: ${POSTGRES_MEM_LIMIT:-1.5g}
+    mem_reservation: 1g
+    command:
+      - postgres
+      - -c
+      - max_connections=50
+      - -c
+      # SUSET — set as a server-wide default here rather than requiring
+      # ALTER ROLE on the pinger app role. worker_count=2 × 2GB is a bound
+      # this host-sized volume can absorb (k8s's 5Gi PVC uses 512MB instead).
+      - temp_file_limit=2GB
+      - -c
+      # mem-reduction-plan.md Step 8: planner honesty only — the 4GB default
+      # is inconsistent with the 1.5 GiB container mem_limit above. This
+      # allocates nothing and saves no RAM; it only improves plan choices.
+      - effective_cache_size=1GB
+    environment:
+      POSTGRES_USER: pinger
+      POSTGRES_PASSWORD: pinger
+      POSTGRES_DB: pinger
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: [ "${PGDATA_HOST_PATH:-pgdata}:/var/lib/postgresql/data" ]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pinger -d pinger"]
+      interval: 2s
+      timeout: 3s
+      retries: 10
+    # Docker's default json-file driver never rotates on its own; without this
+    # container logs grow unbounded on the host (Linux and Windows alike).
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  prometheus:
+    # Pinned version — update here and in k8s/prometheus.yaml together.
+    image: prom/prometheus:v2.55.1
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=15d
+      - --storage.tsdb.retention.size=5GB
+      - --storage.tsdb.path=/prometheus
+      - --web.enable-lifecycle
+      - --web.enable-admin-api
+      - --web.listen-address=0.0.0.0:9090
+      - --query.timeout=30s
+      - --query.lookback-delta=75m
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus-rules:/etc/prometheus/rules:ro
+      - ${PROMDATA_HOST_PATH:-promdata}:/prometheus
+    # Exposed in dev for direct admin/debug access.
+    # In production, remove this port binding; Prometheus is internal-only
+    # (only accessible from the backend container via the backend's egress rules).
+    ports: ["127.0.0.1:9090:9090"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:9090/-/ready >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  grafana:
+    # Pinned version — update here and in k8s/grafana.yaml together.
+    image: grafana/grafana:11.4.0
+    restart: unless-stopped
+    # Port 3001 exposed in dev for direct Grafana admin access (admin/admin login).
+    # In production this port should not be exposed; regular users access Grafana
+    # exclusively through the authenticated /grafana proxy path on the backend.
+    ports: ["127.0.0.1:3001:3000"]
+    environment:
+      # ── Security ──────────────────────────────────────────────────────────────
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_SECURITY_ALLOW_EMBEDDING=true
+      # Direct local embeds run on Grafana's dev port; keep cookies conservative.
+      - GF_SECURITY_COOKIE_SAMESITE=lax
+      # ── Anonymous access ──────────────────────────────────────────────────────
+      # Enabled for local dev embeds, matching the Pingo2 direct-Grafana flow.
+      # Direct admin access at port 3001 still works via GF_SECURITY_ADMIN_PASSWORD.
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer
+      # ── Auth proxy ────────────────────────────────────────────────────────────
+      # Local dev embeds do not rely on Grafana auth proxy sessions; using them
+      # caused the frontend shell to loop on /api/user/auth-tokens/rotate.
+      - GF_AUTH_PROXY_ENABLED=false
+      - GF_AUTH_PROXY_HEADER_NAME=X-Grafana-User
+      - GF_AUTH_PROXY_AUTO_SIGN_UP=true
+      # Anonymous direct embeds do not need Grafana login-token rotation.
+      - GF_AUTH_PROXY_ENABLE_LOGIN_TOKEN=false
+      # The datasource provisions an explicit local query identity instead.
+      - GF_AUTH_PROXY_SEND_USER_HEADER=false
+      - GF_AUTH_PROXY_HEADERS=
+      # Avoid forwarding anonymous Grafana usernames to datasource requests.
+      - GF_DATAPROXY_SEND_USER_HEADER=false
+      # In production, restrict to the backend container's IP:
+      # - GF_AUTH_PROXY_WHITELIST=172.17.0.0/16
+      # ── Subpath URL ───────────────────────────────────────────────────────────
+      # Grafana is served directly on port 3001 under /grafana/.
+      # These settings make Grafana embed its subpath in all asset and redirect URLs,
+      # supporting local, TLS, reverse-proxy, Kubernetes, and air-gap deployments.
+      # Direct admin access at port 3001 is still available at /grafana/ after the
+      # serve_from_sub_path redirect.
+      - GF_SERVER_ROOT_URL=%(protocol)s://%(domain)s/grafana/
+      - GF_SERVER_SERVE_FROM_SUB_PATH=true
+      # ── User defaults ─────────────────────────────────────────────────────────
+      # Anonymous and auto-created users are viewers; admin login remains available.
+      - GF_USERS_AUTO_ASSIGN_ORG_ROLE=Viewer
+      # ── Datasource service key (pass-through; can be empty in dev) ────────────
+      - GRAFANA_SERVICE_KEY=${GRAFANA_SERVICE_KEY:-}
+      - GRAFANA_QUERY_USER=${GRAFANA_QUERY_USER:-admin}
+      # ── Misc ──────────────────────────────────────────────────────────────────
+      - GF_CHECK_FOR_UPDATES=false
+      # Grafana 11.4.0 bundles xychart twice when this experimental migration is on.
+      - GF_FEATURE_TOGGLES_autoMigrateXYChartPanel=false
+      - GF_USERS_DEFAULT_THEME=dark
+    volumes:
+      - ./grafana-provisioning:/etc/grafana/provisioning
+      - ${GRAFANADATA_HOST_PATH:-grafanadata}:/var/lib/grafana
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/grafana/api/health >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+volumes:
+  pgdata:
+  promdata:
+  grafanadata:

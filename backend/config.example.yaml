@@ -1,0 +1,245 @@
+server:
+  # Loopback-only by default avoids requiring a Windows Firewall exception.
+  # For a container or intentional LAN exposure, set PINGER_SERVER_ADDR=:8080.
+  addr: "127.0.0.1:8080"
+  jwt_secret: "CHANGE_ME_IN_PRODUCTION"
+  # mem-reduction-plan.md Step 5: WriteBufferPool shares/returns buffers
+  # after each write instead of holding one per idle connection, so these
+  # no longer need to be sized as a persistent per-connection cost.
+  ws_write_buffer: 32768
+  ws_read_buffer:  4096
+
+db:
+  dsn: "postgres://pinger:pinger@localhost:5432/pinger?sslmode=disable"
+  # Pool ceiling. When resource.enabled, the governor sizes the effective pool to
+  # the host (CPU/RAM) up to this value at startup; otherwise it is used as-is.
+  # Keep under PostgreSQL's server max_connections (50).
+  max_conns: 32
+  min_conns: 4
+  max_conn_lifetime_minutes: 30
+  max_conn_idle_time_minutes: 5
+  health_check_period_minutes: 1
+  # Postgres server memory ceiling (MB) — the source of truth for the
+  # report.work_mem_mb budget (see WorkMemBudgetMB in config.go). On compose,
+  # the POSTGRES_MEM_LIMIT env var (from postgres-mem-limit.ps1) overrides
+  # this at load time so the budget tracks the container's real limit. On a
+  # native Windows Postgres install there is no such env var — set this to
+  # whatever the host's Postgres is actually tuned for. Default: 512
+  # (conservative) when omitted and POSTGRES_MEM_LIMIT is unset.
+  postgres_mem_limit_mb: 1536
+  # mem-reduction-plan.md Step 1 partition-compaction disk-space gate. Both
+  # a capacity AND a live free-space check are required, or compaction never
+  # runs (an unbounded automated VACUUM FULL rewrite with no gate is not an
+  # acceptable default). Size volume_capacity_gb to this host's actual free
+  # disk (Get-PSDrive on Windows / df on Linux) — do not guess.
+  # volume_capacity_gb: 40
+  # host_free_space_path: "C:\\"     # Windows/compose: drive under the Docker VHDX
+  # volume_stat_url: ""              # k8s only: the volstat Deployment's URL
+  # temp_file_limit_mb: 2048         # mirrors the deployed Postgres -c temp_file_limit
+  # Degraded-mode target cache: mirrors the last successfully-fetched target
+  # list to disk so a boot with no DB connection still has something recent
+  # to probe. Leave unset if no writable/persistent volume is available.
+  # targets_cache_path: "data/targets_cache.json"
+
+# Degraded-mode static target list: only used when Postgres is unreachable
+# at boot AND db.targets_cache_path is unset/unreadable. Ignored once a real
+# DB-backed target list is available.
+# fallback_targets:
+#   - ip: "192.168.1.1"
+#     name: "Gateway (fallback)"
+#   - ip: "192.168.1.10"
+#     name: "Core switch (fallback)"
+
+ping:
+  interval_seconds: 30
+  interval_up_seconds: 30
+  interval_flickering_seconds: 10
+  interval_down_min_seconds: 10
+  interval_down_max_seconds: 60
+  # Fleet-size-adaptive intervals are on by default; set enabled: false to
+  # fall back to the four scalar interval fields above as fixed values.
+  adaptive:
+    enabled: true
+    target_busy_fraction: 0.40
+    spawn_overhead_ms: 25       # Windows ping.exe process cost; use 0 for TCP probing
+    up_rtt_estimate_ms: 20
+    flick_timeout_fraction: 0.5
+    flick_fleet_fraction: 0.15
+    max_spawn_rate: 400
+    up_min_seconds: 20
+    up_max_seconds: 120
+    flick_min_seconds: 10
+    down_min_floor_seconds: 10
+    down_max_floor_seconds: 60
+    down_max_ceiling_seconds: 600
+  timeout_ms: 1200
+  burst: 3
+  workers: 256
+  per24_rate_limit: 64   # max concurrent per /24
+  # mem-reduction-plan.md Step 7. Omitted/true: IPv4-literal targets use
+  # native ICMP (Windows: IcmpSendEcho via a bounded handle pool with a
+  # circuit breaker that falls back to ping.exe on repeated infrastructure
+  # errors; Linux: a raw ICMP socket pool, which needs CAP_NET_RAW — see
+  # k8s/backend.yaml's securityContext — and silently falls back to
+  # TCPProbe for the whole run if that capability is missing); hostname/
+  # IPv6 targets and all other platforms always use TCPProbe/ping.exe.
+  # Explicit false forces the non-native fallback for everything, bypassing
+  # native ICMP entirely — use this if native ICMP is unavailable/blocked in
+  # your environment (e.g. a locked-down sandbox where IcmpSendEcho returns
+  # IP_GENERAL_FAILURE even for reachable hosts, observed in one CI/dev
+  # sandbox during testing).
+  # icmp_native: true
+  thresholds:
+    loss_pct: 10
+    jitter_ms: 100
+    success_pct: 80
+    window_size: 10      # sliding window samples for hysteresis
+    streak_up_to_flick: 3
+    streak_flick_to_up: 3
+    streak_flick_to_down: 1
+    streak_down_to_flick: 2
+    # cap_quality_by_status: true  # DOWN→BAD, FLICKERING→at most DEGRADED (default: true)
+  overrides:
+    # "10.1.2.3": { jitter_ms: 200 }
+    # "192.168.0.1": { success_pct: 90, window_size: 20 }
+
+prometheus:
+  enable: true
+  path: "/metrics"
+  # url: upstream Prometheus address for the Grafana query proxy and
+  # remote-read bridge.  Defaults to http://127.0.0.1:9090 when omitted.
+  # url: "http://127.0.0.1:9090"
+  # grafana_url: "http://localhost:3001/grafana" # enable /grafana embed proxy
+  # grafana_key: ""                        # Grafana X-Grafana-Service-Key
+  # remote_read_token: ""                  # Prometheus remote-read bearer token
+
+rollup:
+  enable: true
+  run_at: "02:10"    # nightly
+  timezone: "Asia/Jerusalem"
+  ping_history_retention_days: 30
+  # Optional automatic storage guard. 0 disables budget-based shortening.
+  # The effective retention never exceeds ping_history_retention_days.
+  app_data_budget_gb: 0
+  non_history_reserve_gb: 8
+  ping_history_estimated_row_bytes: 200
+  ping_history_min_retention_days: 7
+  # Absolute floor when even the soft minimum cannot fit the history budget.
+  ping_history_hard_floor_days: 1
+  # Pause raw ping_history inserts at this percent of the history byte budget
+  # (live status + Prometheus continue); resume once usage drops a margin below.
+  ping_history_pause_threshold_pct: 95
+  # Nightly, collapse raw DOWN samples older than this many hours to ~one row per
+  # target-hour. Caps growth of permanently-down targets; hourly rollup + logs
+  # retain the analytic detail. 0 falls back to 24.
+  ping_history_down_thin_after_hours: 24
+  # Second nightly thinning pass: collapse ALL status samples older than this
+  # many hours to ping_history_thin_bucket_minutes-minute resolution. Reduces
+  # UP/FLICKERING storage beyond the 7-day detail window. 0 falls back to 168.
+  ping_history_thin_after_hours: 168
+  # Bucket width (minutes) for the second thinning pass. Default 5.
+  ping_history_thin_bucket_minutes: 5
+  # Aged ping_history partitions VACUUM FULL'd per nightly run (only once
+  # db.volume_capacity_gb and a live free-space check are configured — see
+  # the db: section above). Default 1; raise once real WAL/duration numbers
+  # exist for this deployment.
+  compactions_per_night: 1
+
+alerts:
+  # Optional external messaging/webhook endpoint.
+  # When set, critical, non-muted device status changes are POSTed as JSON.
+  callback_url: ""
+
+  # Chat and email alert channels are configured by the customer/admin at
+  # runtime from Admin > Alert Notifications in the app itself (no restart
+  # needed) — see internal/alerts.NotificationSettings. Nothing to set here.
+
+# mem-reduction-plan.md Step 6: bounds logs table regrowth after Step 0's
+# one-time VACUUM FULL reclaims the pre-existing bloat. 0 = keep forever.
+logs:
+  status_change_retention_days: 180
+  audit_retention_days: 90
+
+report:
+  # Availability goal (percent) each address is judged against in reports. An
+  # address whose availability meets or exceeds this is marked "עומד ביעד"
+  # (meets target); otherwise "לא עומד". Replaces the old, unclear "SLA" wording.
+  availability_target_pct: 99
+  # enabled: gates the entire report subsystem (worker pool, schedule runner,
+  # and the report-create/rerun API). Omitted = enabled. Set false to disable;
+  # already-queued jobs are left pending, and create/rerun return a
+  # "reports_disabled" error instead of silently no-oping.
+  # enabled: true
+  # work_mem_mb: per-report-transaction Postgres work_mem (SET LOCAL), replacing
+  # the old unbounded 2GB sort. 0 (default) = auto: min(derived budget, 64).
+  # An explicit value must be 16-256 and must not exceed the budget derived
+  # from db.postgres_mem_limit_mb and report.worker_count — config load
+  # hard-fails otherwise (see WorkMemBudgetMB in config.go).
+  # work_mem_mb: 0
+
+# Host-adaptive resource governor (opt-in). When enabled, a background loop
+# senses the machine's disk/RAM/CPU — with no admin rights (GlobalMemoryStatusEx
+# / GetDiskFreeSpaceEx / own-process memory) — and caps Pingo's footprint to a
+# share of the box: on a constrained host it lowers the whole performance
+# envelope together (fewer workers → longer probe intervals → shorter history
+# retention, smaller burst, smaller GOMEMLIMIT/GOMAXPROCS); on a roomy host it
+# plateaus at the ceilings below. ping.workers, ping.burst and
+# rollup.app_data_budget_gb are hard upper bounds it can never exceed
+# (app_data_budget_gb: 0 leaves disk management off). Disabled by default — the
+# static config above is then fully authoritative. See
+# docs/resource-auto-tuning-plan.md.
+resource:
+  enabled: false
+  # Volume whose free space bounds the storage budget. Empty = the volume the
+  # process runs on. Point at the disk holding Postgres/Prometheus data.
+  data_path: ""
+  poll_interval_seconds: 60
+  disk:
+    share_of_total: 0.60       # never budget more than 60% of the whole disk
+    share_of_available: 0.80   # nor more than 80% of what is free right now
+    margin_gb: 5               # always leave this much headroom on the volume
+    floor_mb: 512              # smallest budget handed to the storage guard
+  ram:
+    share_of_total: 0.50       # cap the RAM budget at 50% of physical RAM
+    share_of_available: 0.80   # and at 80% of currently-available RAM
+    margin_mb: 512
+    cap_mb: 4096               # absolute ceiling so a huge host does not pig out
+    gomemlimit_fraction: 0.85  # GOMEMLIMIT = 85% of the RAM budget (soft GC ceiling)
+    per_worker_mb: 8           # assumed RAM cost per probe worker
+    worker_ram_share: 0.30     # fraction of the RAM budget workers may use
+    critical_margin_mb: 256    # avail RAM below this → load-shed to floors
+  cpu:
+    workers_per_cpu: 32        # worker ceiling from CPU = NumCPU × this
+    gomaxprocs_fraction: 1.0   # GOMAXPROCS = round(NumCPU × this)
+  db:                          # DB pool sizing (boot-time; db.max_conns is the ceiling)
+    conns_per_cpu: 2           # effective pool ≈ NumCPU × this, capped by db.max_conns
+    conn_floor: 4              # smallest pool on a constrained host
+    per_conn_mb: 12            # RAM charged per connection for the secondary RAM cap
+    conn_ram_share: 0.25       # fraction of the RAM budget usable for connections
+  floors:
+    workers: 1                 # never drop below this many workers
+    gomemlimit_mb: 64          # nor below this GOMEMLIMIT
+    burst: 1
+  min_viable:
+    available_ram_mb: 96       # below this avail RAM → smallest safe footprint + warn
+    free_disk_mb: 256          # below this free disk → smallest safe footprint + warn
+
+# Host-network-disconnection monitor: distinguishes the monitoring host itself
+# losing its own network path (default gateway, or domain/workgroup) from a
+# genuine "all devices down" infrastructure outage — without it, both look
+# identical (every device reporting DOWN). The gateway address (and, on a
+# domain-joined host with domain_check_enabled, a resolved domain controller
+# address) are monitored through the exact same probing pipeline as any real
+# device — same ping.burst/timeout_ms/thresholds below, same sliding-window
+# hysteresis — they are just never persisted or exposed as Devices. Windows-only
+# (raw OS routing-table/domain-join APIs); a no-op on other deployment targets
+# (k8s/Docker) regardless of this setting. Enabled by default on Windows; set
+# enabled: false to opt out.
+host_network:
+  enabled: true
+  poll_interval_seconds: 30      # how often to re-check gateway/domain reachability
+  failure_streak_threshold: 3    # consecutive agreeing checks before the banner flips (indicators react faster - see above)
+  # Additionally checks Active Directory domain controller reachability on
+  # domain-joined hosts (via DNS SRV lookup + TCP dial). No-op on
+  # workgroup-joined hosts regardless of this setting.
+  domain_check_enabled: false

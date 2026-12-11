@@ -1,0 +1,57 @@
+# Compiled binaries
+*.exe
+*.exe~
+
+# Runtime config (instance-specific)
+backend/config.yaml
+
+# Dependencies
+node_modules/
+
+# Build output
+frontend/dist/
+
+# Reports
+backend/reports/*.xlsx
+
+# Development process identity
+.run/
+
+# Environment overrides
+.env.local
+
+# Windows artifacts
+nul
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# Logs
+backend/backend.log
+backend/backend-err.log
+
+# Local deployment, telemetry, and tool state
+/.claude/
+/.docx_deps/
+/docx_render/
+/backend/data/
+/backend/reports/
+/report-artifacts/
+.env
+.env.*
+!.env.example
+!/frontend/.env
+
+# Build and package output (Go vendor trees are build inputs)
+/build/
+/dist/
+/third_party/cache/
+/third_party/cache;C/
+*.log
+*.bak
+*.tmp
+~$*
+/backend/_ns_weekend.diff

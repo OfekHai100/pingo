@@ -1,0 +1,23 @@
+# Rendered by pinger-setup into /etc/systemd/system (admin mode) or
+# ~/.config/systemd/user (user mode; requires `loginctl enable-linger` for
+# start-at-boot). User= is emitted only for system units — user units always
+# run as their owner.
+[Unit]
+Description=Pingo PostgreSQL
+After=network.target
+
+[Service]
+Type=exec
+{{- if .ServiceUser }}
+User={{ .ServiceUser }}
+{{- end }}
+ExecStart={{ .PgBinDir }}/postgres -D {{ .DataDir }}/pgdata
+ExecStop={{ .PgBinDir }}/pg_ctl stop -D {{ .DataDir }}/pgdata -m fast
+Restart=on-failure
+RestartSec=5
+# postgres refuses to run with a too-permissive data dir; keep a sane umask.
+UMask=0077
+OOMScoreAdjust=-500
+
+[Install]
+WantedBy={{ if .ServiceUser }}multi-user.target{{ else }}default.target{{ end }}

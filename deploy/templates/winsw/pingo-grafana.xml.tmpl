@@ -1,0 +1,16 @@
+<!-- Rendered by pinger-setup (Windows admin mode, full profile only). -->
+<service>
+  <id>pingo-grafana</id>
+  <name>Pingo Grafana</name>
+  <description>Grafana dashboards for the Pingo network monitor</description>
+  <executable>{{ .CurrentDir }}\grafana\bin\grafana.exe</executable>
+  <arguments>server --config "{{ .DataDir }}\grafana.ini" --homepath "{{ .CurrentDir }}\grafana"</arguments>
+  <workingdirectory>{{ .CurrentDir }}\grafana</workingdirectory>
+  <startmode>Automatic</startmode>
+  <onfailure action="restart" delay="5 sec"/>
+  <log mode="roll-by-size">
+    <logpath>{{ .DataDir }}\logs</logpath>
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>5</keepFiles>
+  </log>
+</service>

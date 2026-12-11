@@ -1,0 +1,38 @@
+# ============================================================
+# Ingress (optional) — requires: minikube addons enable ingress
+# Add to hosts file: <minikube-ip> pingo.local
+# ============================================================
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: pingo-ingress
+  namespace: pingo
+  annotations:
+    # WebSocket support — prevent nginx from closing /ws connections
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/websocket-services: "pinger-backend"
+spec:
+  rules:
+    - host: pingo.local
+      http:
+        paths:
+          # /grafana routes through the backend auth proxy (grafana_embed_handler.go).
+          # The backend validates the embed ticket, injects X-Grafana-User, and
+          # forwards to the internal Grafana service — regular users never reach
+          # Grafana directly.  Grafana subpath config (GF_SERVER_ROOT_URL and
+          # GF_SERVER_SERVE_FROM_SUB_PATH) makes Grafana embed /grafana/ in asset URLs.
+          - path: /grafana
+            pathType: Prefix
+            backend:
+              service:
+                name: pinger-backend
+                port:
+                  number: 8080
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: pinger-backend
+                port:
+                  number: 8080

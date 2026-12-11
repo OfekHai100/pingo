@@ -1,0 +1,29 @@
+# Rendered by pinger-setup. Wants= (not Requires=) PostgreSQL: the backend
+# boots and runs degraded without Postgres and auto-recovers when it returns
+# (Store.MonitorHealth), so a failed pingo-postgres must not stop this unit.
+# Prometheus/Grafana are optional peers ordered via After= elsewhere.
+[Unit]
+Description=Pingo backend (pinger)
+After=network.target pingo-postgres.service
+Wants=pingo-postgres.service
+
+[Service]
+Type=exec
+{{- if .ServiceUser }}
+User={{ .ServiceUser }}
+{{- end }}
+Environment=CONFIG_PATH={{ .DataDir }}/config.yaml
+Environment=PINGER_FRONTEND_DIR={{ .CurrentDir }}/frontend/dist
+Environment=GIN_MODE=release
+ExecStart={{ .CurrentDir }}/bin/pinger
+Restart=on-failure
+RestartSec=5
+# Raw-socket ICMP without root: covered when net.ipv4.ping_group_range
+# includes this unit's gid (DGRAM fallback in the prober); AmbientCapabilities
+# is the system-unit alternative for real raw sockets.
+{{- if .ServiceUser }}
+AmbientCapabilities=CAP_NET_RAW
+{{- end }}
+
+[Install]
+WantedBy={{ if .ServiceUser }}multi-user.target{{ else }}default.target{{ end }}

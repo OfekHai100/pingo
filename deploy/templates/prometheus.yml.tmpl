@@ -1,0 +1,40 @@
+# Rendered by pinger-setup (native mode). Canonical peer of
+# deploy/prometheus.yml (compose) and k8s/configmap.yaml's prometheus-config —
+# same scrape/drop/remote_read semantics, loopback addresses.
+global:
+  scrape_interval: 10s
+  evaluation_interval: 15s
+
+rule_files:
+  # Relative to this file's directory; pingo-recording.yml is copied verbatim
+  # from deploy/prometheus-rules/ at bundle-build time.
+  - rules/pingo-recording.yml
+
+scrape_configs:
+- job_name: 'pinger'
+  static_configs:
+  - targets: ['127.0.0.1:{{ .AppPort }}']
+  metric_relabel_configs:
+  # mem-reduction-plan.md Step 2 Phase A: pingo_target_* duplicates
+  # pinger_target_* in the TSDB; the remote-read bridge below still serves
+  # pingo_target_* to Grafana from Postgres.
+  - source_labels: [__name__]
+    regex: 'pingo_target_(status|quality|rtt_avg_ms|loss_pct|jitter_ms)'
+    action: drop
+  - source_labels: [__name__]
+    regex: 'pingo_.*'
+    target_label: job
+    replacement: ''
+  - source_labels: [__name__]
+    regex: 'pingo_.*'
+    target_label: instance
+    replacement: ''
+
+# Serves pingo_report_* / pingo_target_* from PostgreSQL. read_recent is
+# required — without it Prometheus skips remote-read for any range its own
+# blocks cover and Grafana shows "No data". (The old scripts/build.ps1
+# air-gap bundle omitted this whole block — known drift, fixed here.)
+remote_read:
+- url: 'http://127.0.0.1:{{ .AppPort }}/api/internal/remote-read'
+  remote_timeout: 10s
+  read_recent: true

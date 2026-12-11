@@ -1,0 +1,203 @@
+# ============================================================
+# PostgreSQL 16 — StatefulSet + PVC + Service
+# ============================================================
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-data
+  namespace: pingo
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-backups
+  namespace: pingo
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  namespace: pingo
+  labels:
+    app: postgres
+    app.kubernetes.io/part-of: pingo
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16
+          # temp_file_limit is SUSET (the pinger app role cannot SET it at
+          # session level); setting it here as a server-wide default via -c
+          # avoids needing ALTER ROLE. 512MB × report.worker_count=2 is a
+          # bound the 5Gi PVC can actually absorb (a blanket 2GB, matching
+          # compose, is not a bound at all at this volume size).
+          args:
+            - "-c"
+            - "temp_file_limit=512MB"
+            - "-c"
+            # mem-reduction-plan.md Step 8: planner honesty only — this is
+            # the worst mismatch of any target (4GB default vs. the 512Mi
+            # limit below). Allocates nothing, saves no RAM.
+            - "effective_cache_size=256MB"
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              value: "pinger"
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: pinger-secrets
+                  key: POSTGRES_PASSWORD
+            - name: POSTGRES_DB
+              value: "pinger"
+          volumeMounts:
+            - name: postgres-data
+              mountPath: /var/lib/postgresql/data
+              subPath: pgdata
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "pinger", "-d", "pinger"]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            # Explicit -- Kubernetes' default timeoutSeconds is 1, too tight
+            # for a resource-constrained node (e.g. minikube under software
+            # emulation with no hardware virtualization): confirmed by
+            # reproduction that a plain `pg_isready` can occasionally exceed
+            # 1s there under CPU contention even though Postgres itself is
+            # healthy, causing needless liveness-triggered restarts.
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", "pinger", "-d", "pinger"]
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "250m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
+      volumes:
+        - name: postgres-data
+          persistentVolumeClaim:
+            claimName: postgres-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: pingo
+  labels:
+    app: postgres
+    app.kubernetes.io/part-of: pingo
+spec:
+  type: ClusterIP
+  selector:
+    app: postgres
+  ports:
+    - port: 5432
+      targetPort: 5432
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: postgres-nightly-backup
+  namespace: pingo
+  labels:
+    app: postgres-backup
+    app.kubernetes.io/part-of: pingo
+spec:
+  schedule: "15 3 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        metadata:
+          labels:
+            app: postgres-backup
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: pg-dump
+              image: postgres:16
+              imagePullPolicy: IfNotPresent
+              env:
+                - name: POSTGRES_HOST
+                  # Trailing dot: see backend.yaml's PINGER_DB_DSN comment --
+                  # skips ndots:5 search-domain expansion entirely.
+                  value: "postgres.pingo.svc.cluster.local."
+                - name: POSTGRES_PORT
+                  value: "5432"
+                - name: POSTGRES_USER
+                  value: "pinger"
+                - name: POSTGRES_DB
+                  value: "pinger"
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: pinger-secrets
+                      key: POSTGRES_PASSWORD
+                - name: BACKUP_RETENTION_DAYS
+                  value: "30"
+              command:
+                - /bin/sh
+                - -ec
+                - |
+                  timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
+                  backup_dir="/backups/${POSTGRES_DB}"
+                  backup_file="${backup_dir}/${POSTGRES_DB}-${timestamp}.dump"
+                  mkdir -p "${backup_dir}"
+
+                  pg_dump \
+                    --host="${POSTGRES_HOST}" \
+                    --port="${POSTGRES_PORT}" \
+                    --username="${POSTGRES_USER}" \
+                    --dbname="${POSTGRES_DB}" \
+                    --format=custom \
+                    --compress=6 \
+                    --file="${backup_file}"
+
+                  sha256sum "${backup_file}" > "${backup_file}.sha256"
+                  find "${backup_dir}" -type f \( -name "*.dump" -o -name "*.dump.sha256" \) -mtime "+${BACKUP_RETENTION_DAYS}" -delete
+                  echo "Created backup ${backup_file}"
+              volumeMounts:
+                - name: postgres-backups
+                  mountPath: /backups
+              resources:
+                requests:
+                  memory: "128Mi"
+                  cpu: "100m"
+                limits:
+                  memory: "512Mi"
+                  cpu: "500m"
+          volumes:
+            - name: postgres-backups
+              persistentVolumeClaim:
+                claimName: postgres-backups

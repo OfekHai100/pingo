@@ -1,0 +1,35 @@
+# Rendered by pinger-setup into <grafana provisioning>/datasources/.
+# Canonical peer of deploy/grafana-provisioning/datasources/datasource.yml
+# (compose, host.docker.internal) and the here-string in
+# scripts/generate-k8s-configmap.ps1 (k8s service DNS) — loopback URLs here.
+apiVersion: 1
+
+datasources:
+  # Direct Prometheus access (admin/internal use only — not for user dashboards)
+  - name: Prometheus-Direct
+    uid: prometheus-direct
+    type: prometheus
+    access: proxy
+    url: http://127.0.0.1:{{ .PrometheusPort }}
+    isDefault: false
+    editable: false
+
+  # Backend query bridge used by all user-facing dashboards.
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://127.0.0.1:{{ .AppPort }}/api/grafana/prometheus
+    isDefault: true
+    editable: false
+    jsonData:
+      httpMethod: GET
+      httpHeaderName1: X-Grafana-Service-Key
+      httpHeaderName2: X-Grafana-Role
+      httpHeaderName3: X-Grafana-User
+    secureJsonData:
+      # prometheus.grafana_key from the rendered config.yaml — same install,
+      # same generated value.
+      httpHeaderValue1: {{ .GrafanaServiceKey }}
+      httpHeaderValue2: Viewer
+      httpHeaderValue3: admin

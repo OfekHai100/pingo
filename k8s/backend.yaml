@@ -1,0 +1,158 @@
+# ============================================================
+# Pinger Backend — Deployment + NodePort Service
+# IMPORTANT: replicas MUST be 1. The scheduler is a single-writer
+# that manages in-memory state; multiple replicas would cause
+# duplicate pings and conflicting state transitions.
+# ============================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pinger-backend
+  namespace: pingo
+  labels:
+    app: pinger-backend
+    app.kubernetes.io/part-of: pingo
+spec:
+  replicas: 1
+  # Recreate (not the RollingUpdate default): the scheduler comment above
+  # already says a second replica must never run, yet RollingUpdate's
+  # maxSurge rounding up to 1 let an old and new pod overlap on every
+  # rolling deploy — briefly running two schedulers. This is also a
+  # correctness prerequisite for mem-reduction-plan.md Step 4's migration
+  # 055 (eff_* column drop): a pre-055 binary still COPYs/SELECTs those
+  # columns and fails outright against a post-055 schema, so the old pod
+  # must be fully gone before the new one runs its startup migrations.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: pinger-backend
+  template:
+    metadata:
+      labels:
+        app: pinger-backend
+    spec:
+      containers:
+        - name: pinger
+          image: pingo/pinger:latest
+          imagePullPolicy: Never  # Built locally via minikube image build
+          # NET_RAW is needed for the Linux raw-ICMP-socket prober
+          # (backend/internal/ping/icmpprobe_linux.go) to open "ip4:icmp"
+          # sockets as the non-root "pinger" user (see Dockerfile). Without
+          # it, the prober's startup self-test fails and it falls back to
+          # TCPProbe for the whole run — still correct, just not real ICMP.
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+              add: ["NET_RAW"]
+          ports:
+            - containerPort: 8080
+          env:
+            - name: CONFIG_PATH
+              value: "/app/config/config.yaml"
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: pinger-secrets
+                  key: POSTGRES_PASSWORD
+            - name: PINGER_DB_DSN
+              # Trailing dot makes this an absolute FQDN, so the resolver
+              # (Go's pure-Go net package, CGO_ENABLED=0) skips ndots:5
+              # search-domain expansion entirely -- confirmed by reproduction
+              # that without it, every lookup first tries (and can silently
+              # drop/time out on) "postgres.pingo.svc.cluster.local.pingo.svc.cluster.local"
+              # before ever trying the real absolute name.
+              value: "postgres://pinger:$(POSTGRES_PASSWORD)@postgres.pingo.svc.cluster.local.:5432/pinger?sslmode=disable"
+            - name: PINGER_JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: pinger-secrets
+                  key: PINGER_JWT_SECRET
+            - name: PINGER_GRAFANA_URL
+              value: "http://grafana.pingo.svc.cluster.local:3000/grafana"
+            - name: PINGER_GRAFANA_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: pinger-secrets
+                  key: GRAFANA_SERVICE_KEY
+                  optional: true
+            - name: GIN_MODE
+              value: "release"
+            # Parity-checklist pair with postgres.yaml's memory limit (512Mi,
+            # ~line 81) — this is the source of truth for the backend's
+            # report.work_mem_mb budget derivation (config.WorkMemBudgetMB).
+            # Change both together.
+            - name: POSTGRES_MEM_LIMIT
+              value: "512m"
+          volumeMounts:
+            - name: config
+              mountPath: /app/config
+              readOnly: true
+            - name: reports
+              mountPath: /app/reports
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            # Explicit -- see postgres.yaml's readinessProbe comment: the
+            # default 1s timeoutSeconds is too tight on a resource-constrained
+            # node, and this pod's own healthz depends on reaching Postgres
+            # over the cluster network, adding its own latency on top.
+            timeoutSeconds: 5
+          # Without this, the tight liveness probe below starts enforcing
+          # after ~50s total (initialDelaySeconds + failureThreshold *
+          # periodSeconds) -- confirmed by reproduction that's not enough
+          # grace for the degraded-mode DB reconnect loop (db/reconnect.go),
+          # which only retries every 10s and whose own DNS lookup can itself
+          # take several seconds on a resource-constrained node, so the pod
+          # gets killed and restarted before it ever gets a lucky attempt.
+          # Mirrors grafana.yaml's startupProbe: while this is failing,
+          # readiness/liveness aren't evaluated at all, so a slow-but-healthy
+          # startup is never mistaken for a hang.
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            periodSeconds: 5
+            failureThreshold: 30
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "100m"
+            limits:
+              memory: "512Mi"
+              cpu: "1000m"
+      volumes:
+        - name: config
+          configMap:
+            name: pinger-config
+        - name: reports
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pinger-backend
+  namespace: pingo
+  labels:
+    app: pinger-backend
+    app.kubernetes.io/part-of: pingo
+spec:
+  type: NodePort
+  selector:
+    app: pinger-backend
+  ports:
+    - port: 8080
+      targetPort: 8080
+      nodePort: 30080

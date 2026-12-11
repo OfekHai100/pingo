@@ -1,0 +1,107 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* RTL specific overrides */
+.rtl {
+  direction: rtl;
+  text-align: right;
+}
+
+/* Dark theme base */
+body {
+  @apply bg-dark-bg text-dark-text;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  line-height: 1.45;
+}
+
+@layer base {
+  h1, h2, h3, h4, h5, h6 {
+    letter-spacing: -0.01em;
+    line-height: 1.25;
+  }
+}
+
+/* macOS-style thin, unobtrusive overlay scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+}
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background-color: rgba(148, 163, 184, 0.35);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(148, 163, 184, 0.55);
+}
+
+::selection {
+  background-color: rgba(59, 130, 246, 0.35);
+}
+
+/* Custom component styles */
+@layer components {
+  .bidi-text {
+    direction: rtl;
+    unicode-bidi: plaintext;
+  }
+
+  .btn-primary {
+    @apply bg-blue-600 hover:bg-blue-700 text-white font-bold py-1.5 px-3.5 transition active:scale-[0.97];
+    border-radius: 0.375rem;
+  }
+
+  .btn-secondary {
+    @apply bg-dark-surface hover:bg-dark-border text-dark-text font-bold py-1.5 px-3.5 transition active:scale-[0.97];
+    border-radius: 0.375rem;
+  }
+
+  .btn-danger {
+    @apply text-red-400 border border-red-800 hover:bg-red-900/30 px-2.5 py-1.5 transition active:scale-[0.97];
+    border-radius: 0.375rem;
+  }
+
+  .form-input {
+    @apply w-full px-2.5 py-1.5 border border-dark-border bg-dark-surface text-dark-text focus:outline-none focus:ring-2 focus:ring-blue-500;
+    border-radius: 0.375rem;
+  }
+
+  .card {
+    @apply bg-dark-card p-3.5 border border-dark-border;
+    border-radius: 0.5rem;
+    box-shadow: 0 4px 10px -2px rgb(0 0 0 / 0.35), 0 2px 4px -3px rgb(0 0 0 / 0.3);
+  }
+
+  .device-card {
+    @apply p-2.5 transition-all duration-200 cursor-pointer border-r-4 active:scale-[0.98];
+    border-radius: 0.375rem;
+    box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.3);
+  }
+
+  .device-card-up {
+    @apply bg-status-up/25 hover:bg-status-up/40 border-status-up;
+  }
+
+  .device-card-flickering {
+    @apply bg-status-flickering/25 hover:bg-status-flickering/40 border-status-flickering;
+  }
+
+  .device-card-down {
+    @apply bg-status-down/25 hover:bg-status-down/40 border-status-down;
+  }
+
+  .device-card-unknown {
+    @apply bg-gray-500/10 hover:bg-gray-500/20 border-gray-500;
+  }
+}

@@ -1,0 +1,298 @@
+{
+  "_comment": "Pinned third-party artifacts for the offline installer build pipeline (docs/offline-installer-plan.md Part C/I). Every sha256 below was verified against an upstream-published checksum (repodata primary.xml for RPMs, .sha256 sidecar files for Prometheus/Grafana) except where noted 'TOFU' (trust-on-first-use: no upstream checksum is published, so this is the value captured directly off the download at pin time — scripts/fetch-third-party.ps1 must treat it as authoritative from here on, and any future re-pin needs a human to re-verify by other means, e.g. a second independent download). Re-run scripts/validate-pg-linux-bundle.ps1 (Docker-based) after changing any postgres.linux.* entry.",
+
+  "postgres": {
+    "windows": {
+      "_comment": "EDB 'binaries only' zip. Full bin/ tree (postgres, initdb, pg_ctl, psql, pg_dump, pg_restore, pg_isready, ...) — no separate client-tools problem on Windows.",
+      "version": "16.14-1",
+      "url": "https://get.enterprisedb.com/postgresql/postgresql-16.14-1-windows-x64-binaries.zip",
+      "sha256": "98af1417ba6a8dc30543e560e5407833a3b9e7cc7ed20e73b2006f3aa2f04663",
+      "checksumSource": "TOFU (EDB does not publish sidecar checksums; verified via HTTP content-length + repeated-download-not-performed, captured 2026-07-31)",
+      "sizeBytes": 325739757,
+      "innerPrefix": "pgsql/"
+    },
+    "linux": {
+      "zonky": {
+        "_comment": "Supplies bin/{initdb,pg_ctl,postgres} + their own self-consistent lib/share tree, used untouched. Does NOT include psql/pg_dump/pg_restore/pg_isready (zonky strips client tools) — see clientTools below.",
+        "version": "16.14.0",
+        "url": "https://repo1.maven.org/maven2/io/zonky/test/postgres/embedded-postgres-binaries-linux-amd64/16.14.0/embedded-postgres-binaries-linux-amd64-16.14.0.jar",
+        "sha256": "3278331b124b46fb9f8bea30c7ff3bd6227a3934dad38a6ddb625eb7dcfa8ca8",
+        "checksumSource": "Maven Central published .jar.sha256 sidecar",
+        "archiveFormat": "zip-of-tar-xz",
+        "innerEntry": "postgres-linux-x86_64.txz"
+      },
+      "clientTools": {
+        "_comment": "PGDG rhel9/x86_64 RPMs supply psql/pg_dump/pg_restore/pg_isready plus libpq/libecpg/libpgtypes, kept in their own client/bin + client/lib tree (never mixed with zonky's lib/) to avoid a glibc/ABI mismatch between the two independently-built packages. Chosen over extracting from the official postgres Docker image specifically to avoid that mismatch risk (Debian-built glibc symbols vs RHEL9 glibc).",
+        "version": "16.14-2",
+        "server": {
+          "url": "https://download.postgresql.org/pub/repos/yum/16/redhat/rhel-9-x86_64/postgresql16-16.14-2PGDG.rhel9.8.x86_64.rpm",
+          "sha256": "9e5ae516b0b707685789b706e9539820190ce9a67c5bc142492cc83577167ae9",
+          "checksumSource": "PGDG yum repodata primary.xml (repomd.xml-pinned sha256)",
+          "cpioPrefix": "usr/pgsql-16/bin/",
+          "extract": ["psql", "pg_dump", "pg_restore", "pg_isready"]
+        },
+        "serverTools": {
+          "_comment": "pg_controldata lives in postgresql16-server, not the base postgresql16 package -- needed for `pinger-setup diagnose` (Part K).",
+          "url": "https://download.postgresql.org/pub/repos/yum/16/redhat/rhel-9-x86_64/postgresql16-server-16.14-2PGDG.rhel9.8.x86_64.rpm",
+          "sha256": "29efb113291f85e9d24a301035dab45d7df839d09c5ab3ae5de4250952aea21d",
+          "checksumSource": "PGDG yum repodata primary.xml (repomd.xml-pinned sha256)",
+          "cpioPrefix": "usr/pgsql-16/bin/",
+          "extract": ["pg_controldata"]
+        },
+        "libs": {
+          "url": "https://download.postgresql.org/pub/repos/yum/16/redhat/rhel-9-x86_64/postgresql16-libs-16.14-2PGDG.rhel9.8.x86_64.rpm",
+          "sha256": "bfa15131c789454b6a341980382e6080d48e10a1b7f8a9fbd66f8f1f4fcfa3d9",
+          "checksumSource": "PGDG yum repodata primary.xml (repomd.xml-pinned sha256)",
+          "cpioPrefix": "usr/pgsql-16/lib/"
+        },
+        "extraLibs": {
+          "_comment": "Transitive shared-library dependencies of the RPMs above that are NOT guaranteed preinstalled on a minimal target (verified by an actual ldd sweep of every bundled binary run to completion inside debian:12, ubuntu:22.04, and rockylinux:9 containers — see docs/offline-installer-plan.md Part C validation note). Every one of these was empirically required; do not remove without re-running that sweep. All sourced from Rocky Linux 9 (RHEL9-ABI-compatible, freely mirrored) repodata-verified checksums.",
+          "openldap": {
+            "why": "libldap.so.2 + liblber.so.2 — libpq is linked against LDAP auth support even though pg_hba.conf LDAP is rarely used",
+            "url": "https://dl.rockylinux.org/pub/rocky/9/BaseOS/x86_64/os/Packages/o/openldap-2.6.8-4.el9.0.1.x86_64.rpm",
+            "sha256": "d8b53def51bfdc720f0e5be117498148bb22543e0627fd1f10b7ac3f11fea09a",
+            "cpioPrefix": "usr/lib64/"
+          },
+          "readline": {
+            "why": "libreadline.so.8 + libhistory.so.8 — psql's interactive line editor; missing on a minimal Ubuntu server install",
+            "url": "https://dl.rockylinux.org/pub/rocky/9/BaseOS/x86_64/os/Packages/r/readline-8.1-4.el9.x86_64.rpm",
+            "sha256": "b85f5cffef627afe640cf7405845cb45956d66ef5a06e7c48dc7da47a7191674",
+            "cpioPrefix": "usr/lib64/"
+          },
+          "libevent": {
+            "why": "libevent-2.1.so.7 — transitive dependency of openldap's async I/O path",
+            "url": "https://dl.rockylinux.org/pub/rocky/9/BaseOS/x86_64/os/Packages/l/libevent-2.1.12-8.el9_4.x86_64.rpm",
+            "sha256": "0de19e8f460c88b3ec808eb5a5a2776930659c593b582664635bdfd1f3fd0a7b",
+            "cpioPrefix": "usr/lib64/"
+          },
+          "cyrusSaslLib": {
+            "why": "libsasl2.so.3 — transitive dependency of openldap (SASL bind support)",
+            "url": "https://dl.rockylinux.org/pub/rocky/9/BaseOS/x86_64/os/Packages/c/cyrus-sasl-lib-2.1.27-22.el9_7.x86_64.rpm",
+            "sha256": "dce77bdef6637955b07de109615d76659cb15dd22a73ace9ceb828840aec3bd6",
+            "cpioPrefix": "usr/lib64/"
+          },
+          "libxcrypt": {
+            "why": "libcrypt.so.2 — password hashing support libpq links against; not the same SONAME as glibc's own historical libcrypt",
+            "url": "https://dl.rockylinux.org/pub/rocky/9/BaseOS/x86_64/os/Packages/l/libxcrypt-4.4.18-3.el9.x86_64.rpm",
+            "sha256": "e3c178ed2e04ac25699d5af612fad51694a23f5d544b72cab2f65d35b8db5f28",
+            "cpioPrefix": "usr/lib64/"
+          },
+          "opensslLibs": {
+            "why": "libssl.so.3 + libcrypto.so.3 — TLS support libpq always links; absent on a barebones Debian image with no network-facing packages installed",
+            "url": "https://dl.rockylinux.org/pub/rocky/9/BaseOS/x86_64/os/Packages/o/openssl-libs-3.5.5-6.el9_8.x86_64.rpm",
+            "sha256": "0510665a524c551efaeda3b9b400a7a6c415a18b24140d8725aaec9feac17a55",
+            "cpioPrefix": "usr/lib64/"
+          },
+          "zlib": {
+            "why": "libz.so.1 — compression support used by pg_dump's default format and libpq",
+            "url": "https://dl.rockylinux.org/pub/rocky/9/BaseOS/x86_64/os/Packages/z/zlib-1.2.11-40.el9.x86_64.rpm",
+            "sha256": "fcd8ca717c72aeb30ea69b4f892dc021e507d8835e7b03aff501cb094db083ea",
+            "cpioPrefix": "usr/lib64/"
+          },
+          "krb5Libs": {
+            "why": "libgssapi_krb5.so.2 + libkrb5.so.3 + libk5crypto.so.3 — GSSAPI auth support libpq links against",
+            "url": "https://dl.rockylinux.org/pub/rocky/9/BaseOS/x86_64/os/Packages/k/krb5-libs-1.21.1-10.el9_8.x86_64.rpm",
+            "sha256": "0040de942069f8f8de50352fe1efd535d113033074e0deddbe15ba448131febd",
+            "cpioPrefix": "usr/lib64/"
+          },
+          "libtoolLtdl": {
+            "why": "libltdl.so.7 — dynamic module loader used by cyrus-sasl's plugin loading path",
+            "url": "https://dl.rockylinux.org/pub/rocky/9/BaseOS/x86_64/os/Packages/l/libtool-ltdl-2.4.6-46.el9.x86_64.rpm",
+            "sha256": "2225f18e23d3b4b9e886c1048c93c23c74c32753cb74112812db1f2a688eed53",
+            "cpioPrefix": "usr/lib64/"
+          },
+          "libverto": {
+            "why": "libverto.so.1 — krb5's event-loop abstraction library",
+            "url": "https://dl.rockylinux.org/pub/rocky/9/BaseOS/x86_64/os/Packages/l/libverto-0.3.2-3.el9.x86_64.rpm",
+            "sha256": "f430f1b95b7467c461c7a745eba07beab00306984f2f21ecfcc04f37100405d1",
+            "cpioPrefix": "usr/lib64/"
+          },
+          "keyutilsLibs": {
+            "why": "libkeyutils.so.1 — kernel keyring support krb5 links against; missing on minimal Debian",
+            "url": "https://dl.rockylinux.org/pub/rocky/9/BaseOS/x86_64/os/Packages/k/keyutils-libs-1.6.3-1.el9.x86_64.rpm",
+            "sha256": "347a9d44e0271c1ff6f511fe493e736b3d36fde683360ccc51c852ab91810b16",
+            "cpioPrefix": "usr/lib64/"
+          }
+        }
+      }
+    }
+  },
+
+  "prometheus": {
+    "version": "2.55.1",
+    "windows": {
+      "url": "https://github.com/prometheus/prometheus/releases/download/v2.55.1/prometheus-2.55.1.windows-amd64.zip",
+      "sha256": "c1a3b8c0c305d7d4d9aaf836425653945a4aad4839bab32114bfe4ad97ff84ba",
+      "checksumSource": "GitHub release sha256sums.txt"
+    },
+    "linux": {
+      "url": "https://github.com/prometheus/prometheus/releases/download/v2.55.1/prometheus-2.55.1.linux-amd64.tar.gz",
+      "sha256": "19700bdd42ec31ee162e4079ebda4cd0a44432df4daa637141bdbea4b1cd8927",
+      "checksumSource": "GitHub release sha256sums.txt"
+    }
+  },
+
+  "grafana": {
+    "version": "11.4.0",
+    "windows": {
+      "url": "https://dl.grafana.com/oss/release/grafana-11.4.0.windows-amd64.zip",
+      "sha256": "4b9e7454dc2b65ca6c5cf938a7b0df1d50606e840a205c0d82fa37e09b0eb86e",
+      "checksumSource": "dl.grafana.com published .zip.sha256 sidecar"
+    },
+    "linux": {
+      "url": "https://dl.grafana.com/oss/release/grafana-11.4.0.linux-amd64.tar.gz",
+      "sha256": "3550c73f4455435642976e82cc89aa354f076a75b766a408781107f4f5d4744c",
+      "checksumSource": "dl.grafana.com published .tar.gz.sha256 sidecar"
+    }
+  },
+
+  "winsw": {
+    "_comment": "Windows-only, admin-mode service wrapper (Part C). Self-contained single exe.",
+    "version": "2.12.0",
+    "url": "https://github.com/winsw/winsw/releases/download/v2.12.0/WinSW-x64.exe",
+    "sha256": "05b82d46ad331cc16bdc00de5c6332c1ef818df8ceefcd49c726553209b3a0da",
+    "checksumSource": "TOFU (WinSW does not publish sidecar checksums, captured 2026-07-31)"
+  },
+
+  "k8s": {
+    "_comment": "Phase 4 k8s/minikube add-on (Part H) -- pinned to minikube's own default Kubernetes version (v1.35.1 for minikube v1.38.1, confirmed via `minikube config defaults kubernetes-version`). kicbase has no simple stable HTTP URL (fetched via Docker registry protocol, not a plain GET) -- scripts/build-k8s-addon.ps1 harvests it via `minikube start --download-only` into an isolated MINIKUBE_HOME, then verifies the result against the sha256 pinned here rather than fetching it directly.",
+    "minikubeVersion": "v1.38.1",
+    "kubernetesVersion": "v1.35.1",
+    "minikube": {
+      "windows": {
+        "url": "https://github.com/kubernetes/minikube/releases/download/v1.38.1/minikube-windows-amd64.exe",
+        "sha256": "04215bec5632a976b48eb632856b50f1eaaa183b9c2a5904e11d1bacc4961ff7",
+        "checksumSource": "GitHub release .sha256 sidecar"
+      },
+      "linux": {
+        "url": "https://github.com/kubernetes/minikube/releases/download/v1.38.1/minikube-linux-amd64",
+        "sha256": "099477eaf248bcb5bcea8ce78a2898e93ac01461c35189da1848c3de82ecd22e",
+        "checksumSource": "GitHub release .sha256 sidecar"
+      }
+    },
+    "kubectl": {
+      "_comment": "Standalone official kubectl (used directly for kubectl apply/rollout/exec), NOT minikube's own internal cached copy -- confirmed byte-identical to it by checksum, so one download serves both purposes.",
+      "windows": {
+        "url": "https://dl.k8s.io/release/v1.35.1/bin/windows/amd64/kubectl.exe",
+        "sha256": "d2d28ca3440ed94262b9b4bffb30119cfca69ac30b9cad531a08e8ebd9720dd2",
+        "checksumSource": "dl.k8s.io published .sha256 sidecar"
+      },
+      "linux": {
+        "url": "https://dl.k8s.io/release/v1.35.1/bin/linux/amd64/kubectl",
+        "sha256": "36e2f4ac66259232341dd7866952d64a958846470f6a9a6a813b9117bd965207",
+        "checksumSource": "dl.k8s.io published .sha256 sidecar"
+      }
+    },
+    "preloadTarball": {
+      "_comment": "OS-agnostic (Linux artifact consumed via Docker regardless of host OS) -- one file serves both Windows and Linux add-ons.",
+      "filename": "preloaded-images-k8s-v18-v1.35.1-docker-overlay2-amd64.tar.lz4",
+      "url": "https://storage.googleapis.com/minikube-preloaded-volume-tarballs/v18/v1.35.1/preloaded-images-k8s-v18-v1.35.1-docker-overlay2-amd64.tar.lz4",
+      "sha256": "6199bed120f0e70abef3fc183197535d1e456a254eff5fb990652a1201bb5439",
+      "checksumSource": "TOFU (captured from minikube's own --download-only cache, 2026-07-31; matches the storage.googleapis.com URL's content)"
+    },
+    "kicbase": {
+      "_comment": "OS-agnostic, same reason as preloadTarball. No plain-HTTP URL (see top-level _comment) -- harvested via `minikube start --download-only`, not fetched directly.",
+      "version": "v0.0.50",
+      "filename": "kicbase_v0.0.50@sha256_eb4fec00e8ad70adf8e6436f195cc429825ffb85f95afcdb5d8d9deb576f3e93.tar",
+      "sha256": "1afe0bcd17590912778f6cdba61b437e94a804bfda3a79acdeca72599a0e93a0",
+      "checksumSource": "TOFU (captured from minikube's own --download-only cache, 2026-07-31)"
+    },
+    "images": {
+      "_comment": "pingo/pinger built fresh from the root Dockerfile each build (no fixed digest to pin -- it's our own code); the other three are pulled by version tag and docker-saved. Digests captured here are informational (what was actually pulled at pin time), not enforced by fetch-third-party.ps1 -- floating minor-version tags are consistent with how the rest of the project already treats these images.",
+      "postgres": { "tag": "postgres:16", "digestAtPinTime": "sha256:33f923b05f64ca54ac4401c01126a6b92afe839a0aa0a52bc5aeb5cc958e5f20" },
+      "prometheus": { "tag": "prom/prometheus:v2.55.1", "digestAtPinTime": "sha256:2659f4c2ebb718e7695cb9b25ffa7d6be64db013daba13e05c875451cf51b0d3" },
+      "grafana": { "tag": "grafana/grafana:11.4.0", "digestAtPinTime": "sha256:d8ea37798ccc41061a62ab080f2676dda6bf7815558499f901bdb0f533a456fb" }
+    }
+  },
+
+  "docker": {
+    "_comment": "Windows-only, admin-only, one-time bootstrap deps for a bare VM that has neither Docker nor WSL2 (docs/offline-installer-plan.md deliberately left Docker as an unbundled prerequisite; this section is the one-off add-on that fills that gap for scripts/bootstrap-admin-vm.ps1). Not part of the base offline bundle or the k8s add-on -- ships in its own pingo-admin-bootstrap-<ver>-windows-amd64.zip via scripts/build-admin-bootstrap.ps1.",
+    "desktopWindows": {
+      "_comment": "Docker Desktop for Windows, WSL2 backend. Published only at a floating 'main' (always-latest) URL with no version path and no sidecar checksum -- captured TOFU at pin time; re-pin by re-running scripts/fetch-third-party.ps1 -Force and updating this hash deliberately, don't silently drift.",
+      "versionAtPinTime": "4.76.0 (228118)",
+      "url": "https://desktop.docker.com/win/main/amd64/Docker%20Desktop%20Installer.exe",
+      "sha256": "5417cedc1aeb16b488b8084025246b64a5e9da4d71388f324b107140dfe00699",
+      "checksumSource": "TOFU (Docker does not publish a sidecar checksum for the floating 'main' URL, captured 2026-08-04)",
+      "sizeBytes": 625139632
+    },
+    "wslKernelUpdate": {
+      "_comment": "Microsoft's standalone WSL2 Linux kernel update package (learn.microsoft.com/windows/wsl/install-manual step 4) -- required before `wsl --set-default-version 2` / Docker Desktop's WSL2 backend will work on a machine that has never run `wsl --install` online. Long-stable URL (unchanged since 2021), no published sha256 sidecar.",
+      "url": "https://wslstorestorage.blob.core.windows.net/wslblob/wsl_update_x64.msi",
+      "sha256": "4d09c776c8d45f70a202281d18e19be1118f53159b0c217a5274a31ce18525fe",
+      "checksumSource": "TOFU (Microsoft publishes only a Content-MD5 blob header, not a sha256 sidecar; captured 2026-08-04)",
+      "sizeBytes": 17104896
+    }
+  },
+
+  "windowsServer": {
+    "_comment": "Deps for scripts/bootstrap-server.ps1's Windows-Server-specific path: Docker Desktop (the docker.desktopWindows entry above) is a per-user tray app that installer-level-refuses to install on Server SKUs at all, and even where it does run it needs someone interactively logged in -- unusable for a server that reboots unattended with no one logging in. This section instead pins a WSL2 distro rootfs plus real Docker Engine (dockerd as a systemd service, not Docker Desktop), which boots and stays up with zero login once wsl.conf has systemd=true and the distro is started by a SYSTEM-context 'At startup' scheduled task. Not part of the base offline bundle, the k8s add-on, or the client-SKU admin-bootstrap bundle -- ships in its own pingo-server-bootstrap-<ver>-windows-amd64.zip via scripts/build-server-bootstrap.ps1.",
+    "wslRootfs": {
+      "_comment": "Ubuntu 22.04's official cloud-image root filesystem tarball -- the artifact Canonical themselves point to for `wsl --import` (not a Docker Hub layer, not the Microsoft Store appx, both of which need registry/store access this air-gapped flow doesn't have). Verified against the published SHA256SUMS for the jammy release, not TOFU.",
+      "version": "22.04.5 (jammy)",
+      "url": "https://cloud-images.ubuntu.com/releases/jammy/release/ubuntu-22.04-server-cloudimg-amd64-root.tar.xz",
+      "sha256": "c73bcf5721e811975e8ce56aa7925d2ef176c88a442e43f682bf9616e12189c4",
+      "checksumSource": "Canonical's published SHA256SUMS for cloud-images.ubuntu.com/releases/jammy/release/",
+      "sizeBytes": 462289820
+    },
+    "dockerEngine": {
+      "_comment": "Real Docker Engine (dockerd, not Docker Desktop) for Ubuntu 22.04/jammy, harvested via `apt-get install --download-only docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin` run for real inside the exact wslRootfs image above (not a generic ubuntu:22.04 Docker Hub image -- that pulls in ~40 extra base-system packages already present in the real WSL rootfs, like systemd/dbus/git/perl, which would either be redundant or actively conflict with what's already installed). docker-ce-rootless-extras and pigz came along as apt-resolved dependencies. Every sha256 below is cross-checked against the SHA256 field in Docker's own signed apt Packages index (download.docker.com/linux/ubuntu/dists/jammy/stable/binary-amd64/Packages) or Ubuntu's (archive.ubuntu.com, for pigz) -- real upstream-published checksums, not TOFU, same rigor as the postgres.linux RPM entries above. `url` points at the real repo path (Debian convention strips the version epoch from the on-disk filename, e.g. docker-ce_29.7.2-... not docker-ce_5:29.7.2-...) so scripts/fetch-third-party.ps1's normal URL-driven fetch handles this section with no special-casing.",
+      "version": "5:29.7.2-1~ubuntu.22.04~jammy",
+      "dockerCe": {
+        "url": "https://download.docker.com/linux/ubuntu/dists/jammy/pool/stable/amd64/docker-ce_29.7.2-1~ubuntu.22.04~jammy_amd64.deb",
+        "sha256": "c74646249f324dbe1269f76b5b606708e42ff302461679c0776292b4f59cca88",
+        "checksumSource": "Docker's signed apt Packages index (SHA256 field)",
+        "sizeBytes": 24034724
+      },
+      "dockerCeCli": {
+        "url": "https://download.docker.com/linux/ubuntu/dists/jammy/pool/stable/amd64/docker-ce-cli_29.7.2-1~ubuntu.22.04~jammy_amd64.deb",
+        "sha256": "b2e8044659394d02573d4892b6d05fdb9d7521ad834acf9371cb1b45daa0c5f3",
+        "checksumSource": "Docker's signed apt Packages index (SHA256 field)",
+        "sizeBytes": 16982800
+      },
+      "containerdIo": {
+        "url": "https://download.docker.com/linux/ubuntu/dists/jammy/pool/stable/amd64/containerd.io_2.3.3-1~ubuntu.22.04~jammy_amd64.deb",
+        "sha256": "9ff8635e778d2554a635c044c7a33dbd2da599606e2f5f10accad896e6b8ece9",
+        "checksumSource": "Docker's signed apt Packages index (SHA256 field)",
+        "sizeBytes": 22706756
+      },
+      "dockerBuildxPlugin": {
+        "url": "https://download.docker.com/linux/ubuntu/dists/jammy/pool/stable/amd64/docker-buildx-plugin_0.36.1-1~ubuntu.22.04~jammy_amd64.deb",
+        "sha256": "2c11c849c353c880f79993e73aa03f2e58987046049eb4462f52f81d967734f6",
+        "checksumSource": "Docker's signed apt Packages index (SHA256 field)",
+        "sizeBytes": 17160824
+      },
+      "dockerComposePlugin": {
+        "url": "https://download.docker.com/linux/ubuntu/dists/jammy/pool/stable/amd64/docker-compose-plugin_5.4.0-1~ubuntu.22.04~jammy_amd64.deb",
+        "sha256": "a1f13b39022c8800362ff784192cb12e91b714e0e7cfe7657aa610a7711f70fc",
+        "checksumSource": "Docker's signed apt Packages index (SHA256 field)",
+        "sizeBytes": 11057044
+      },
+      "dockerCeRootlessExtras": {
+        "_comment": "Pulled in as an apt dependency of docker-ce-cli; unused by this flow (dockerd runs as root/systemd, not rootless) but installing the exact set apt itself resolved avoids any risk of a partial/inconsistent dpkg install offline, where there's no repo to fall back to for a missed dependency.",
+        "url": "https://download.docker.com/linux/ubuntu/dists/jammy/pool/stable/amd64/docker-ce-rootless-extras_29.7.2-1~ubuntu.22.04~jammy_amd64.deb",
+        "sha256": "915129051bec64e970aa4ab7cee7f51dc20ec86724966e8f117f22c6d6cf28f2",
+        "checksumSource": "Docker's signed apt Packages index (SHA256 field)",
+        "sizeBytes": 10170748
+      },
+      "pigz": {
+        "_comment": "Ubuntu universe package, not Docker's -- containerd.io depends on it (parallel gzip, used for layer compression).",
+        "url": "https://archive.ubuntu.com/ubuntu/pool/universe/p/pigz/pigz_2.6-1_amd64.deb",
+        "sha256": "2e35953ebac91f247455ecd91cd97eef984708356eb33689a050dced0b7172be",
+        "checksumSource": "Ubuntu's signed apt Packages index (SHA256 field, universe/binary-amd64)",
+        "sizeBytes": 63592
+      }
+    }
+  },
+
+  "windowsServer2012": {
+    "_comment": "Deps for scripts/bootstrap-server2012.ps1: Windows Server 2012/2012 R2 predates WSL entirely (windowsServer above needs Server 2022+), predates Windows Containers (Server 2016+), and predates Docker Desktop's Windows requirements -- none of the other three bundles can run there. What 2012/2012 R2 DOES have, since Server 2008: Hyper-V. This section pins a real Ubuntu Linux VM disk image instead of a WSL2 rootfs; docker.deb packages are reused unchanged from windowsServer.dockerEngine above (same Ubuntu 22.04/jammy target either way, no need to re-pin).",
+    "hyperVCloudImage": {
+      "_comment": "Ubuntu 22.04's GENERIC cloud image (qcow2), NOT the Azure-specific variant -- verified by actually downloading and mounting both and reading their real /etc/cloud/cloud.cfg.d/90_dpkg.cfg: the Azure image hardcodes `datasource_list: [ Azure ]` only (would silently ignore an offline NoCloud seed disc entirely, since it never even looks for one), while this generic image already has `NoCloud` first in its datasource_list by default -- no patching needed. Converted qcow2 -> VHD (vpc format) by scripts/build-server2012-bootstrap.ps1 via `qemu-img convert -f qcow2 -O vpc`. Partition layout confirmed (by the same mount-and-inspect) to be GPT with a GRUB2 BIOS-boot partition, i.e. it boots under legacy BIOS -- which is what a Hyper-V Generation 1 VM provides, and Generation 1 is the ONLY VM generation plain Windows Server 2012 (non-R2) supports at all (Generation 2 wasn't introduced until 2012 R2), so it's the correct choice for both OS versions this bundle targets. Verified against the published SHA256SUMS for the jammy release, not TOFU.",
+      "version": "22.04.5 (jammy)",
+      "url": "https://cloud-images.ubuntu.com/releases/jammy/release/ubuntu-22.04-server-cloudimg-amd64.img",
+      "sha256": "bf4be84ed1cf255e8ef20e58db2ce0d1d565882c55e8c78fba0d25c6e32ef945",
+      "checksumSource": "Canonical's published SHA256SUMS for cloud-images.ubuntu.com/releases/jammy/release/",
+      "sizeBytes": 733803520
+    }
+  }
+}

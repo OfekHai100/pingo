@@ -1,0 +1,61 @@
+# ============================================================
+# PodDisruptionBudgets
+# Keep at least one pod available during voluntary disruptions.
+# Backend replicas are currently pinned to 1 because the scheduler is a
+# single-writer; this PDB becomes especially useful once HA is supported.
+# ============================================================
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: pinger-backend-pdb
+  namespace: pingo
+  labels:
+    app: pinger-backend
+    app.kubernetes.io/part-of: pingo
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: pinger-backend
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: postgres-pdb
+  namespace: pingo
+  labels:
+    app: postgres
+    app.kubernetes.io/part-of: pingo
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: postgres
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: prometheus-pdb
+  namespace: pingo
+  labels:
+    app: prometheus
+    app.kubernetes.io/part-of: pingo
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: prometheus
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: grafana-pdb
+  namespace: pingo
+  labels:
+    app: grafana
+    app.kubernetes.io/part-of: pingo
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: grafana

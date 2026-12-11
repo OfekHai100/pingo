@@ -1,0 +1,15 @@
+# Rendered by pinger-setup into <grafana provisioning>/dashboards/.
+# The dashboard JSONs themselves are copied verbatim from
+# deploy/grafana-provisioning/dashboards/*.json at bundle-build time.
+apiVersion: 1
+
+providers:
+  - name: Pingo
+    orgId: 1
+    folder: Pingo
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 10
+    allowUiUpdates: true
+    options:
+      path: {{ .GrafanaDashboardsDir }}

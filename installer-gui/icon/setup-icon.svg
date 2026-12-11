@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#2A4D7A"/>
+      <stop offset="100%" stop-color="#152A45"/>
+    </linearGradient>
+    <linearGradient id="arrow" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#E8C077"/>
+    </linearGradient>
+  </defs>
+
+  <!-- squircle badge, deliberately distinct from the app's circular penguin+deer badge -->
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#bg)"/>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="none" stroke="#E8C077" stroke-width="6" opacity="0.85"/>
+
+  <!-- open box (install target) -->
+  <path d="M 62 158 L 62 196 Q 62 204 70 204 L 186 204 Q 194 204 194 196 L 194 158"
+        fill="none" stroke="#F4EEE2" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 50 158 L 128 158 L 206 158 L 176 130 L 80 130 Z"
+        fill="none" stroke="#F4EEE2" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- descending install arrow -->
+  <line x1="128" y1="46" x2="128" y2="132" stroke="url(#arrow)" stroke-width="16" stroke-linecap="round"/>
+  <path d="M 90 96 L 128 136 L 166 96" fill="none" stroke="url(#arrow)" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

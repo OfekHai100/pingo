@@ -1,0 +1,39 @@
+# Rendered by pinger-setup (native mode). Equivalent of the GF_* env vars in
+# deploy/docker-compose.dev.yml, expressed as grafana.ini for a standalone
+# Grafana started with --config <this file> --homepath <grafana install dir>.
+[paths]
+data = {{ .DataDir }}/grafana
+logs = {{ .DataDir }}/logs/grafana
+plugins = {{ .DataDir }}/grafana/plugins
+provisioning = {{ .DataDir }}/grafana/provisioning
+
+[server]
+http_addr = 127.0.0.1
+http_port = {{ .GrafanaPort }}
+# Grafana is reached only through the backend's authenticated /grafana
+# reverse proxy — never exposed directly.
+root_url = http://127.0.0.1:{{ .AppPort }}/grafana/
+serve_from_sub_path = true
+
+[security]
+admin_password = {{ .GrafanaAdminPassword }}
+allow_embedding = true
+cookie_samesite = lax
+
+[auth.anonymous]
+enabled = true
+org_role = Viewer
+
+[auth.proxy]
+enabled = false
+
+[users]
+auto_assign_org_role = Viewer
+default_theme = dark
+
+[analytics]
+check_for_updates = false
+reporting_enabled = false
+
+[feature_toggles]
+autoMigrateXYChartPanel = false

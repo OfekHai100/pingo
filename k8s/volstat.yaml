@@ -1,0 +1,111 @@
+# ============================================================
+# volstat — read-only PVC free-space reporter
+# mem-reduction-plan.md Step 1: the k8s live outer bound for the
+# partition-compaction disk-space gate. PVC logical capacity
+# (.status.capacity.storage) is NOT real free space under hostpath/thin
+# provisioning (minikube's default provisioner, since postgres.yaml declares
+# no StorageClass) — this does a real statfs of the mounted volume.
+#
+# Deliberately a SEPARATE single-replica Deployment, NOT a sidecar in the
+# postgres pod: pod readiness is the AND of its containers, so a
+# missing-image or crash-looping sidecar would remove a perfectly healthy
+# PostgreSQL from Service endpoints. Worst case here is "compaction blocked
+# tonight" (the fail-safe direction), never "database unreachable".
+#
+# Reuses pingo/pinger:latest (air-gap constraint — no new external
+# images) with the `volstat` subcommand; built by the same
+# `minikube image build` step that already produces the backend image.
+# RWO PVCs are node-scoped, so pod affinity co-schedules this with postgres
+# (trivially satisfied on single-node minikube).
+# ============================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: volstat
+  namespace: pingo
+  labels:
+    app: volstat
+    app.kubernetes.io/part-of: pingo
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: volstat
+  template:
+    metadata:
+      labels:
+        app: volstat
+    spec:
+      affinity:
+        podAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  app: postgres
+              topologyKey: kubernetes.io/hostname
+      containers:
+        - name: volstat
+          image: pingo/pinger:latest
+          imagePullPolicy: Never # Built locally via minikube image build
+          # No ENTRYPOINT in the image (only Dockerfile's `CMD ["/app/pinger"]`),
+          # so args-only would exec a literal "volstat" binary that doesn't
+          # exist rather than running the pinger binary's volstat subcommand
+          # (backend/cmd/pinger/main.go dispatches on os.Args[1]=="volstat").
+          # Confirmed by reproduction: CrashLoopBackOff with "exec: \"volstat\":
+          # executable file not found in $PATH".
+          command: ["/app/pinger"]
+          args: ["volstat", "--path=/data", "--addr=:9101"]
+          ports:
+            - containerPort: 9101
+          volumeMounts:
+            - name: postgres-data
+              mountPath: /data
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 9101
+            initialDelaySeconds: 3
+            periodSeconds: 10
+            # Explicit -- see k8s/postgres.yaml's readinessProbe comment: the
+            # default 1s timeoutSeconds is too tight on a resource-constrained
+            # node.
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 9101
+            initialDelaySeconds: 5
+            periodSeconds: 15
+            timeoutSeconds: 5
+          resources:
+            requests:
+              memory: "16Mi"
+              cpu: "10m"
+            limits:
+              memory: "32Mi"
+              cpu: "50m"
+      volumes:
+        - name: postgres-data
+          persistentVolumeClaim:
+            claimName: postgres-data
+            readOnly: true
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: volstat
+  namespace: pingo
+  labels:
+    app: volstat
+    app.kubernetes.io/part-of: pingo
+spec:
+  type: ClusterIP
+  selector:
+    app: volstat
+  ports:
+    - protocol: TCP
+      port: 9101
+      targetPort: 9101

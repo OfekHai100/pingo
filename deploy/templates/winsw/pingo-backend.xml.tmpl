@@ -1,0 +1,20 @@
+<!-- Rendered by pinger-setup (Windows admin mode). Depends on the PostgreSQL
+     service; Prometheus/Grafana are optional peers the backend degrades
+     without. -->
+<service>
+  <id>pingo-backend</id>
+  <name>Pingo Backend</name>
+  <description>Pingo network monitor backend (pinger)</description>
+  <executable>{{ .CurrentDir }}\bin\pinger.exe</executable>
+  <env name="CONFIG_PATH" value="{{ .DataDir }}\config.yaml"/>
+  <env name="PINGER_FRONTEND_DIR" value="{{ .CurrentDir }}\frontend\dist"/>
+  <env name="GIN_MODE" value="release"/>
+  <depend>pingo-postgres</depend>
+  <startmode>Automatic</startmode>
+  <onfailure action="restart" delay="5 sec"/>
+  <log mode="roll-by-size">
+    <logpath>{{ .DataDir }}\logs</logpath>
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>5</keepFiles>
+  </log>
+</service>

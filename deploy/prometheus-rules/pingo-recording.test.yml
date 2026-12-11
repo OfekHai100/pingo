@@ -1,0 +1,148 @@
+# promtool unit tests for pingo-recording.yml
+# Run with: promtool test rules pingo-recording.test.yml
+#
+# Each test group seeds input_series, then asserts recording-rule output
+# via promql_expr_test.  Tests cover representative dashboard PromQL
+# patterns — not syntax alone.
+#
+# Label notes
+# -----------
+# Recording-rule results carry __name__; include it in every exp_samples entry.
+#
+# Subquery boundary note
+# ----------------------
+# avg_over_time(expr[5m:30s]) at t=T samples the range (T-5m, T] in 30s steps,
+# i.e. T-4m30s, T-4m, ..., T  — 10 points, NOT 11.  The open lower boundary
+# means the sample at exactly T-5m is excluded.
+
+rule_files:
+  - pingo-recording.yml
+
+evaluation_interval: 1m
+
+tests:
+
+  # ─────────────────────────────────────────────────────────────────────────
+  # Rolling availability (avail_ratio_5m) — Device Insights availability panel
+  #
+  # Subquery boundary: at eval_time=5m, [5m:30s] samples (0m,5m] = 10 points
+  # (t=30s,60s,...,300s) — the sample at exactly t=0 is excluded.
+  # Input: 11 values at 30s steps (t=0..300s); subquery uses t=30..300.
+  # ─────────────────────────────────────────────────────────────────────────
+  - name: avail_ratio_5m_all_up
+    interval: 30s
+    input_series:
+      - series: 'pinger_target_status{target_id="10"}'
+        values: '2 2 2 2 2 2 2 2 2 2 2'   # 11 samples; UP for full 5m
+    promql_expr_test:
+      - expr: pingo:target:avail_ratio_5m
+        eval_time: 5m
+        exp_samples:
+          - labels: '{__name__="pingo:target:avail_ratio_5m", target_id="10"}'
+            value: 1
+
+  - name: avail_ratio_5m_all_down
+    interval: 30s
+    input_series:
+      - series: 'pinger_target_status{target_id="11"}'
+        values: '0 0 0 0 0 0 0 0 0 0 0'   # DOWN for full 5m
+    promql_expr_test:
+      - expr: pingo:target:avail_ratio_5m
+        eval_time: 5m
+        exp_samples:
+          - labels: '{__name__="pingo:target:avail_ratio_5m", target_id="11"}'
+            value: 0
+
+  - name: avail_ratio_5m_half_up
+    interval: 30s
+    input_series:
+      # 6 UP samples at t=0..150s then 5 DOWN at t=180..300s.
+      # Subquery at t=5m uses (0, 5m] = t=30..300 → 10 points.
+      # Of those 10: t=30-150 (5 UP) and t=180-300 (5 DOWN) → ratio = 0.5.
+      - series: 'pinger_target_status{target_id="12"}'
+        values: '2 2 2 2 2 2 0 0 0 0 0'
+    promql_expr_test:
+      - expr: pingo:target:avail_ratio_5m
+        eval_time: 5m
+        exp_samples:
+          - labels: '{__name__="pingo:target:avail_ratio_5m", target_id="12"}'
+            value: 0.5
+
+  # ─────────────────────────────────────────────────────────────────────────
+  # Freshness / overdue — mirrors "time() - pinger_last_check_unix" in
+  # device-metrics.json and future Device Insights overdue overlay
+  # ─────────────────────────────────────────────────────────────────────────
+  - name: target_freshness_stale_target
+    interval: 1m
+    input_series:
+      # last_check pinned at t=0, never updated; at eval_time=2m: 120-0=120s
+      - series: 'pinger_target_last_check_unix{target_id="20"}'
+        values: '0 0 0'
+    promql_expr_test:
+      - expr: pingo:target:seconds_since_check
+        eval_time: 2m
+        exp_samples:
+          - labels: '{__name__="pingo:target:seconds_since_check", target_id="20"}'
+            value: 120
+      - expr: pingo:target:overdue
+        eval_time: 2m
+        exp_samples:
+          - labels: '{__name__="pingo:target:overdue", target_id="20"}'
+            value: 1   # 120 > 60 → bool 1
+
+  - name: target_freshness_fresh_target
+    interval: 1m
+    input_series:
+      # last_check updated each minute to match evaluation time → always 0s stale
+      - series: 'pinger_target_last_check_unix{target_id="21"}'
+        values: '0 60 120'
+    promql_expr_test:
+      - expr: pingo:target:seconds_since_check
+        eval_time: 2m
+        exp_samples:
+          - labels: '{__name__="pingo:target:seconds_since_check", target_id="21"}'
+            value: 0   # time()=120, last_check=120
+      - expr: pingo:target:overdue
+        eval_time: 2m
+        exp_samples:
+          - labels: '{__name__="pingo:target:overdue", target_id="21"}'
+            value: 0   # 0 > 60 → bool 0
+
+  # ─────────────────────────────────────────────────────────────────────────
+  # RTT / loss / jitter summaries (pinger_target_* stable-identity gauges)
+  # ─────────────────────────────────────────────────────────────────────────
+  - name: rtt_rolling_avg_and_max
+    interval: 1m
+    input_series:
+      - series: 'pinger_target_rtt_ms{target_id="30"}'
+        values: '10 20 30 40 50'
+    promql_expr_test:
+      - expr: pingo:target:rtt_avg_ms_5m
+        eval_time: 4m
+        exp_samples:
+          - labels: '{__name__="pingo:target:rtt_avg_ms_5m", target_id="30"}'
+            value: 30   # avg(10,20,30,40,50)
+      - expr: pingo:target:rtt_max_ms_5m
+        eval_time: 4m
+        exp_samples:
+          - labels: '{__name__="pingo:target:rtt_max_ms_5m", target_id="30"}'
+            value: 50   # max(10,20,30,40,50)
+
+  - name: loss_and_jitter_maxima
+    interval: 1m
+    input_series:
+      - series: 'pinger_target_loss_pct{target_id="40"}'
+        values: '0 5 2 8 1'
+      - series: 'pinger_target_jitter_ms{target_id="40"}'
+        values: '1 3 2 10 4'
+    promql_expr_test:
+      - expr: pingo:target:loss_max_pct_5m
+        eval_time: 4m
+        exp_samples:
+          - labels: '{__name__="pingo:target:loss_max_pct_5m", target_id="40"}'
+            value: 8
+      - expr: pingo:target:jitter_max_ms_5m
+        eval_time: 4m
+        exp_samples:
+          - labels: '{__name__="pingo:target:jitter_max_ms_5m", target_id="40"}'
+            value: 10

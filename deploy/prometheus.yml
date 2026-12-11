@@ -1,0 +1,45 @@
+global:
+  scrape_interval: 10s
+  evaluation_interval: 15s
+
+rule_files:
+  - /etc/prometheus/rules/pingo-recording.yml
+
+scrape_configs:
+- job_name: 'pinger'
+  static_configs:
+  - targets: ['host.docker.internal:8080']
+  metric_relabel_configs:
+  # Phase A (mem-reduction-plan.md Step 2): pingo_target_* is pure TSDB
+  # duplication of pinger_target_* — recording rules only ever reference
+  # pinger_target_*, and the remote-read bridge (read_recent: true, below)
+  # still serves pingo_target_* to Grafana from Postgres. Dropping these
+  # 5 families from ingestion removes ~31% of the scrape sample volume.
+  # Ingestion proof: scrape_samples_post_metric_relabeling{job="pinger"}
+  # should drop ~31% after this lands. Do NOT expect
+  # count({__name__=~"pingo_target_.*"}) to reach zero — read_recent still
+  # serves those names from the bridge by design.
+  - source_labels: [__name__]
+    regex: 'pingo_target_(status|quality|rtt_avg_ms|loss_pct|jitter_ms)'
+    action: drop
+  - source_labels: [__name__]
+    regex: 'pingo_.*'
+    target_label: job
+    replacement: ''
+  - source_labels: [__name__]
+    regex: 'pingo_.*'
+    target_label: instance
+    replacement: ''
+
+remote_read:
+- url: 'http://host.docker.internal:8080/api/internal/remote-read'
+  # Fail fast if Docker Desktop's container-to-host bridge is unhealthy.
+  # The default is 1 minute, which can occupy Prometheus query workers and
+  # make otherwise healthy local-series queries appear hung.
+  remote_timeout: 10s
+  # Always query remote-read even when the local TSDB has blocks for the
+  # requested time range. This is required for pingo_report_* and
+  # pingo_target_* metrics that live only in PostgreSQL, not in Prometheus'
+  # local TSDB. Without this, Prometheus skips remote-read for any time range
+  # covered by its own blocks (recent data), causing "No data" in Grafana.
+  read_recent: true

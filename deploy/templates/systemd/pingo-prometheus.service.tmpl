@@ -1,0 +1,24 @@
+# Rendered by pinger-setup. Full profile only.
+[Unit]
+Description=Pingo Prometheus
+After=network.target
+
+[Service]
+Type=exec
+{{- if .ServiceUser }}
+User={{ .ServiceUser }}
+{{- end }}
+ExecStart={{ .CurrentDir }}/prometheus/prometheus \
+  --config.file={{ .DataDir }}/prometheus.yml \
+  --storage.tsdb.path={{ .DataDir }}/prometheus \
+  --storage.tsdb.retention.time=15d \
+  --storage.tsdb.retention.size=5GB \
+  --web.listen-address=127.0.0.1:{{ .PrometheusPort }} \
+  --web.enable-lifecycle \
+  --query.timeout=30s \
+  --query.lookback-delta=75m
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy={{ if .ServiceUser }}multi-user.target{{ else }}default.target{{ end }}

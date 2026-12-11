@@ -1,0 +1,104 @@
+# ============================================================
+# Prometheus — Deployment + PVC + Service
+# ============================================================
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: prometheus-data
+  namespace: pingo
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prometheus
+  namespace: pingo
+  labels:
+    app: prometheus
+    app.kubernetes.io/part-of: pingo
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: prometheus
+  template:
+    metadata:
+      labels:
+        app: prometheus
+    spec:
+      securityContext:
+        fsGroup: 65534  # Prometheus runs as 'nobody' (UID 65534)
+      containers:
+        - name: prometheus
+          # Pinned version — update here and in deploy/docker-compose.dev.yml together.
+          image: prom/prometheus:v2.55.1
+          args:
+            - "--config.file=/etc/prometheus/prometheus.yml"
+            - "--storage.tsdb.retention.time=15d"
+            # mem-reduction-plan.md Step 2: TSDB size/churn headroom, not a
+            # retention extension — retention.time already binds first at
+            # today's scale. Keep in sync with docker-compose.dev.yml and
+            # install_services.ps1's -PrometheusRetentionSize.
+            - "--storage.tsdb.retention.size=5GB"
+            - "--storage.tsdb.path=/prometheus"
+            - "--web.enable-lifecycle"
+          ports:
+            - containerPort: 9090
+          volumeMounts:
+            - name: config
+              mountPath: /etc/prometheus
+              readOnly: true
+            - name: data
+              mountPath: /prometheus
+          readinessProbe:
+            httpGet:
+              path: /-/ready
+              port: 9090
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            # Explicit -- see k8s/postgres.yaml's readinessProbe comment: the
+            # default 1s timeoutSeconds is too tight on a resource-constrained
+            # node.
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /-/healthy
+              port: 9090
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "100m"
+            limits:
+              memory: "1Gi"
+              cpu: "500m"
+      volumes:
+        - name: config
+          configMap:
+            name: prometheus-config
+        - name: data
+          persistentVolumeClaim:
+            claimName: prometheus-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus
+  namespace: pingo
+  labels:
+    app: prometheus
+    app.kubernetes.io/part-of: pingo
+spec:
+  type: ClusterIP
+  selector:
+    app: prometheus
+  ports:
+    - port: 9090
+      targetPort: 9090

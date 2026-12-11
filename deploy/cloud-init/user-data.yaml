@@ -1,0 +1,65 @@
+#cloud-config
+# Pingo Server 2012/2012 R2 bootstrap -- first-boot provisioning for the
+# Ubuntu guest VM that scripts/bootstrap-server2012.ps1 creates under
+# Hyper-V. Runs exactly once: cloud-init's runcmd module is keyed off this
+# instance's instance-id (meta-data.yaml, fixed/static) and never re-runs it
+# on later boots -- deliberate, not a limitation to work around. Recovery on
+# later reboots comes from two things this script sets up, not from
+# runcmd firing again: (1) Docker Engine installs itself as an enabled
+# systemd service, so `dockerd` comes back on its own; (2) the final step
+# below sets minikube's own container to --restart=unless-stopped, the same
+# real fix (confirmed necessary by live-testing on the WSL2-based
+# pingo-server-bootstrap bundle: minikube sets NO restart policy on its
+# container by default) that makes the deployment itself survive with it.
+#
+# No package_update/package_upgrade here deliberately: this VM has no
+# internet access at all (air-gapped target), so nothing here should ever
+# attempt to reach a package repo -- every apt-get call below installs only
+# from local .deb files already sitting on the attached cidata disc.
+runcmd:
+  - |
+    set -eu
+    exec > >(tee -a /var/log/pingo-bootstrap.log) 2>&1
+    echo "=== Pingo server2012 bootstrap starting: $(date -u +%FT%TZ) ==="
+
+    echo "[1/5] Mounting the cidata seed disc (read-only, already attached as the VM's DVD drive)..."
+    mkdir -p /mnt/cidata
+    mount -L cidata /mnt/cidata
+    PAYLOAD=/mnt/cidata/payload
+    if [ ! -d "$PAYLOAD" ]; then
+      echo "FATAL: $PAYLOAD not found on the cidata disc -- payload wasn't built onto the seed ISO correctly."
+      exit 1
+    fi
+
+    echo "[2/5] Installing real Docker Engine (not Docker Desktop) from the offline .deb packages..."
+    apt-get install -y "$PAYLOAD"/docker-engine-debs/*.deb
+    if ! systemctl is-active --quiet docker; then
+      echo "FATAL: docker.service is not active after install."
+      systemctl status docker --no-pager || true
+      exit 1
+    fi
+    echo "  -> Docker Engine installed and running"
+
+    echo "[3/5] Staging pinger-setup and the k8s add-on..."
+    mkdir -p /root/pingo-server/k8s-addon
+    cp "$PAYLOAD"/pinger-setup /root/pingo-server/pinger-setup
+    chmod +x /root/pingo-server/pinger-setup
+    # Exact fixed name, not a glob against the original versioned filename:
+    # the ISO9660 writer (buildtools/mkcidata) sanitizes filenames for strict
+    # compliance (dots -> underscores, names truncated) -- confirmed by
+    # reproduction that "pingo-k8s-addon-0.4.0-linux-amd64.tar" lands on the
+    # disc as "pingo-k8s-addon-0_4_0-li.tar", so scripts/build-server2012-bootstrap.ps1
+    # stages this file onto the seed disc under the fixed name below instead
+    # of relying on any particular mangling of the original.
+    tar xf "$PAYLOAD"/k8s-addon.tar -C /root/pingo-server/k8s-addon
+
+    echo "[4/5] Deploying Pingo (pinger-setup k8s deploy)..."
+    cd /root/pingo-server
+    ./pinger-setup k8s deploy --addon-dir k8s-addon --namespace pingo --driver docker --memory 4096 --cpus 2 --yes
+
+    echo "[5/5] Setting minikube's container to auto-restart with dockerd..."
+    docker update --restart=unless-stopped minikube
+
+    umount /mnt/cidata
+
+    echo "=== Pingo server2012 bootstrap complete: $(date -u +%FT%TZ) ==="

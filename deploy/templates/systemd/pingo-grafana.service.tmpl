@@ -1,0 +1,19 @@
+# Rendered by pinger-setup. Full profile only.
+[Unit]
+Description=Pingo Grafana
+After=network.target pingo-prometheus.service
+
+[Service]
+Type=exec
+{{- if .ServiceUser }}
+User={{ .ServiceUser }}
+{{- end }}
+WorkingDirectory={{ .CurrentDir }}/grafana
+ExecStart={{ .CurrentDir }}/grafana/bin/grafana server \
+  --config {{ .DataDir }}/grafana.ini \
+  --homepath {{ .CurrentDir }}/grafana
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy={{ if .ServiceUser }}multi-user.target{{ else }}default.target{{ end }}

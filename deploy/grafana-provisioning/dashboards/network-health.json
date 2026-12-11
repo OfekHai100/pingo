@@ -1,0 +1,2525 @@
+{
+  "annotations": {
+    "list": []
+  },
+  "editable": true,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "liveNow": false,
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "התקנים ששינו מצב (בטווח הנבחר)",
+      "description": "כמה התקנים שינו מצב לפחות פעם אחת בטווח הזמן הנבחר. שקט = יציב, מספר גבוה = יש תנודתיות. התקנים שמושבתים ללא שינוי אינם נספרים כאן.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 5,
+        "x": 0,
+        "y": 0
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "value",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 3
+              },
+              {
+                "color": "red",
+                "value": 12
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "שקט ✓",
+                  "index": 0
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "count(changes(pinger_target_status{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}[$__range]) > 0) or vector(0)",
+          "legendFormat": "שינויים",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "ירדו בשעה האחרונה",
+      "description": "התקנים שמצבם הפך ל'מושבת' בשעה האחרונה - נפילות חדשות שכדאי לבדוק (לא כולל התקנים שמושבתים מזמן).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 5,
+        "y": 0
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "value",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "count((pinger_target_status{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"} == 0) and on(target_id, ip) (changes(pinger_target_status{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}[1h]) > 0)) or vector(0)",
+          "legendFormat": "ירדו",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "חזרו בשעה האחרונה",
+      "description": "התקנים שחזרו לפעולה ('פעיל') בשעה האחרונה - חדשות טובות.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 9,
+        "y": 0
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "value",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "count((pinger_target_status{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"} == 2) and on(target_id, ip) (changes(pinger_target_status{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}[1h]) > 0)) or vector(0)",
+          "legendFormat": "חזרו",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "לא יציבים עכשיו",
+      "description": "התקנים במצב 'לא יציב' כרגע. אלה דורשים תשומת לב.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 13,
+        "y": 0
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "value",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 5
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "count(pinger_target_status{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"} == 1) or vector(0)",
+          "legendFormat": "לא יציבים",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "איכות ירודה/גרועה עכשיו (זמינים)",
+      "description": "התקנים שזמינים (פעיל/לא יציב) אך איכותם ירודה או גרועה כרגע. התקנים מושבתים אינם נספרים.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 7,
+        "x": 17,
+        "y": 0
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "value",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "count((pinger_target_quality{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"} < 2) and on(target_id, ip) (pinger_target_status{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"} >= 1)) or vector(0)",
+          "legendFormat": "איכות ירודה",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "פירוט שינויים בטווח הנבחר",
+      "description": "כל התקן ששינה מצב בטווח הזמן הנבחר, עם מצבו הנוכחי, מספר השינויים, האיכות, אובדן החבילות וזמן ההלוך-חזור. ממוין מהכי הרבה שינויים. טבלה ריקה = אין שינויי מצב בטווח.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 4
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "fields": ""
+        },
+        "sortBy": [
+          {
+            "displayName": "שינויים",
+            "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "center",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false,
+            "filterable": true
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "כתובת IP"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              },
+              {
+                "id": "custom.align",
+                "value": "left"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "מצב"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "custom.width",
+                "value": 110
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "מושבת",
+                        "color": "red",
+                        "index": 0
+                      },
+                      "1": {
+                        "text": "לא יציב",
+                        "color": "yellow",
+                        "index": 1
+                      },
+                      "2": {
+                        "text": "פעיל",
+                        "color": "green",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "שינויים"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "yellow",
+                      "value": 2
+                    },
+                    {
+                      "color": "red",
+                      "value": 6
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "איכות"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "custom.width",
+                "value": 110
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "גרועה",
+                        "color": "red",
+                        "index": 0
+                      },
+                      "1": {
+                        "text": "ירודה",
+                        "color": "orange",
+                        "index": 1
+                      },
+                      "2": {
+                        "text": "טובה",
+                        "color": "green",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "אובדן (%)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "yellow",
+                      "value": 1
+                    },
+                    {
+                      "color": "red",
+                      "value": 5
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "הלוך-חזור (ms)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ms"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "yellow",
+                      "value": 100
+                    },
+                    {
+                      "color": "red",
+                      "value": 300
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "מאז בדיקה (ש')"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "yellow",
+                      "value": 60
+                    },
+                    {
+                      "color": "red",
+                      "value": 120
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (target_id, ip) (pinger_target_status{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}) and on(target_id, ip) (changes(pinger_target_status{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}[$__range]) > 0)",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (target_id, ip) (changes(pinger_target_status{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}[$__range])) > 0",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (target_id, ip) (pinger_target_quality{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}) and on(target_id, ip) (changes(pinger_target_status{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}[$__range]) > 0)",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (target_id, ip) (pinger_target_loss_pct{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}) and on(target_id, ip) (changes(pinger_target_status{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}[$__range]) > 0)",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "E",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (target_id, ip) (pinger_target_rtt_ms{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}) and on(target_id, ip) (changes(pinger_target_status{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}[$__range]) > 0)",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "F",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "(time() - max by (target_id, ip) (pinger_target_last_check_unix{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"})) and on(target_id, ip) (changes(pinger_target_status{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}[$__range]) > 0)",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "joinByField",
+          "options": {
+            "byField": "ip",
+            "mode": "outer"
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Time 1": true,
+              "Time 2": true,
+              "Time 3": true,
+              "Time 4": true,
+              "Time 5": true,
+              "Time 6": true,
+              "target_id": true,
+              "target_id 1": true,
+              "target_id 2": true,
+              "target_id 3": true,
+              "target_id 4": true,
+              "target_id 5": true,
+              "target_id 6": true
+            },
+            "renameByName": {
+              "ip": "כתובת IP",
+              "Value #A": "מצב",
+              "Value #B": "שינויים",
+              "Value #C": "איכות",
+              "Value #D": "אובדן (%)",
+              "Value #E": "הלוך-חזור (ms)",
+              "Value #F": "מאז בדיקה (ש')"
+            },
+            "indexByName": {
+              "ip": 0,
+              "Value #A": 1,
+              "Value #B": 2,
+              "Value #C": 3,
+              "Value #D": 4,
+              "Value #E": 5,
+              "Value #F": 6
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "state-timeline",
+      "title": "ציר זמן - התקנים ששינו מצב בטווח הנבחר",
+      "description": "מציג את מצבם לאורך הטווח הנבחר של התקנים ששינו מצב בשעה האחרונה. ירוק=פעיל, צהוב=לא יציב, אדום=מושבת.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 24,
+        "x": 0,
+        "y": 14
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "single"
+        },
+        "mergeValues": true,
+        "fillOpacity": 90,
+        "rowHeight": 0.8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 0,
+            "fillOpacity": 90,
+            "spanNulls": false
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "2": {
+                  "text": "פעיל",
+                  "color": "green",
+                  "index": 0
+                }
+              }
+            },
+            {
+              "type": "value",
+              "options": {
+                "1": {
+                  "text": "לא יציב",
+                  "color": "yellow",
+                  "index": 1
+                }
+              }
+            },
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "מושבת",
+                  "color": "red",
+                  "index": 2
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null,
+                "state": "לא פעיל"
+              },
+              {
+                "color": "yellow",
+                "value": 1,
+                "state": "לא יציב"
+              },
+              {
+                "color": "green",
+                "value": 2,
+                "state": "פעיל"
+              }
+            ]
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (ip) (pinger_target_status{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"} and on(target_id, ip) (changes(pinger_target_status{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}[1h] @ end()) > 0))",
+          "legendFormat": "{{ip}}",
+          "instant": false,
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "תנודתיות לאורך זמן (חלון 5 דקות)",
+      "description": "כמות שינויי המצב בכל 5 דקות (קו כחול) ומספר ההתקנים הלא יציבים (קו צהוב). קו שטוח ונמוך = רשת יציבה; קפיצות = אירוע.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 21
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 15,
+            "spanNulls": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "לא יציבים"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "yellow"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "שינויי מצב (5 ד')"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(changes(pinger_target_status{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}[5m]))",
+          "legendFormat": "שינויי מצב (5 ד')",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "count(pinger_target_status{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"} == 1) or vector(0)",
+          "legendFormat": "לא יציבים",
+          "instant": false,
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "table",
+      "title": "הכי הרבה שינויי מצב (בטווח הנבחר)",
+      "description": "כמה פעמים כל התקן שינה מצב בטווח הזמן הנבחר. ערך גבוה = התקן 'מהבהב' שכדאי לבדוק. עד 10 ההתקנים הכי לא-יציבים.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 21
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "fields": ""
+        },
+        "sortBy": [
+          {
+            "displayName": "שינויים",
+            "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "center",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false,
+            "filterable": false
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "כתובת IP"
+            },
+            "properties": [
+              {
+                "id": "custom.align",
+                "value": "left"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "שינויים"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.width",
+                "value": 130
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "yellow",
+                      "value": 4
+                    },
+                    {
+                      "color": "red",
+                      "value": 10
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "topk(10, max by (ip) (changes(pinger_target_status{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}[$__range])))",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "ip": "כתובת IP",
+              "Value": "שינויים"
+            },
+            "indexByName": {
+              "ip": 0,
+              "Value": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "type": "table",
+      "title": "אובדן חבילות נוכחי - זמינים בלבד",
+      "description": "אחוז החבילות האבודות, רק עבור התקנים שזמינים כרגע. חושף התקנים 'חיים אך גרועים' (לא כולל מושבתים שתמיד ב-100%). עד 10 הגרועים.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 29
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "fields": ""
+        },
+        "sortBy": [
+          {
+            "displayName": "אובדן (%)",
+            "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "center",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false,
+            "filterable": false
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "כתובת IP"
+            },
+            "properties": [
+              {
+                "id": "custom.align",
+                "value": "left"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "אובדן (%)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.width",
+                "value": 130
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "yellow",
+                      "value": 2
+                    },
+                    {
+                      "color": "red",
+                      "value": 10
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "topk(10, max by (ip) (pinger_target_loss_pct{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"} and on(target_id, ip) (pinger_target_status{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"} >= 1)))",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "ip": "כתובת IP",
+              "Value": "אובדן (%)"
+            },
+            "indexByName": {
+              "ip": 0,
+              "Value": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "type": "table",
+      "title": "זמן הלוך-חזור נוכחי - זמינים בלבד",
+      "description": "זמן ההלוך-חזור הנוכחי במילישניות, רק עבור התקנים שזמינים כרגע. ערך גבוה = הלוך-חזור איטי. עד 10 האיטיים ביותר.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 29
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "fields": ""
+        },
+        "sortBy": [
+          {
+            "displayName": "הלוך-חזור (ms)",
+            "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "center",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false,
+            "filterable": false
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "כתובת IP"
+            },
+            "properties": [
+              {
+                "id": "custom.align",
+                "value": "left"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "הלוך-חזור (ms)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ms"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.width",
+                "value": 130
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "yellow",
+                      "value": 100
+                    },
+                    {
+                      "color": "red",
+                      "value": 300
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "topk(10, max by (ip) (pinger_target_rtt_ms{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"} and on(target_id, ip) (pinger_target_status{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"} >= 1)))",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "ip": "כתובת IP",
+              "Value": "הלוך-חזור (ms)"
+            },
+            "indexByName": {
+              "ip": 0,
+              "Value": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "type": "table",
+      "title": "פירוט: ירדו בשעה האחרונה",
+      "description": "ההתקנים שמצבם הפך ל'מושבת' בשעה האחרונה, עם הזמן שעבר מאז הבדיקה האחרונה.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 0,
+        "y": 37
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "fields": ""
+        },
+        "sortBy": [
+          {
+            "displayName": "מאז בדיקה (ש')",
+            "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "center",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false,
+            "filterable": false
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "כתובת IP"
+            },
+            "properties": [
+              {
+                "id": "custom.align",
+                "value": "left"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "מאז בדיקה (ש')"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.width",
+                "value": 120
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "(time() - max by (target_id, ip) (pinger_target_last_check_unix{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"})) and on(target_id, ip) ((max by (target_id, ip) (pinger_target_status{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}) == 0) and on(target_id, ip) (changes(pinger_target_status{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}[1h]) > 0))",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "target_id": true
+            },
+            "renameByName": {
+              "ip": "כתובת IP",
+              "Value": "מאז בדיקה (ש')"
+            },
+            "indexByName": {
+              "ip": 0,
+              "Value": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "type": "table",
+      "title": "פירוט: חזרו בשעה האחרונה",
+      "description": "ההתקנים שחזרו לפעולה ('פעיל') בשעה האחרונה, עם האיכות, אובדן החבילות וזמן ההלוך-חזור הנוכחיים.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 8,
+        "y": 37
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "fields": ""
+        },
+        "sortBy": []
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "center",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false,
+            "filterable": false
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "כתובת IP"
+            },
+            "properties": [
+              {
+                "id": "custom.align",
+                "value": "left"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "איכות"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "גרועה",
+                        "color": "red",
+                        "index": 0
+                      },
+                      "1": {
+                        "text": "ירודה",
+                        "color": "orange",
+                        "index": 1
+                      },
+                      "2": {
+                        "text": "טובה",
+                        "color": "green",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "אובדן (%)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "yellow",
+                      "value": 1
+                    },
+                    {
+                      "color": "red",
+                      "value": 5
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "הלוך-חזור (ms)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ms"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "yellow",
+                      "value": 100
+                    },
+                    {
+                      "color": "red",
+                      "value": 300
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (target_id, ip) (pinger_target_quality{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}) and on(target_id, ip) ((max by (target_id, ip) (pinger_target_status{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}) == 2) and on(target_id, ip) (changes(pinger_target_status{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}[1h]) > 0))",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (target_id, ip) (pinger_target_loss_pct{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}) and on(target_id, ip) ((max by (target_id, ip) (pinger_target_status{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}) == 2) and on(target_id, ip) (changes(pinger_target_status{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}[1h]) > 0))",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (target_id, ip) (pinger_target_rtt_ms{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}) and on(target_id, ip) ((max by (target_id, ip) (pinger_target_status{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}) == 2) and on(target_id, ip) (changes(pinger_target_status{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}[1h]) > 0))",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "joinByField",
+          "options": {
+            "byField": "ip",
+            "mode": "outer"
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Time 1": true,
+              "Time 2": true,
+              "Time 3": true,
+              "target_id": true,
+              "target_id 1": true,
+              "target_id 2": true,
+              "target_id 3": true
+            },
+            "renameByName": {
+              "ip": "כתובת IP",
+              "Value #A": "איכות",
+              "Value #B": "אובדן (%)",
+              "Value #C": "הלוך-חזור (ms)"
+            },
+            "indexByName": {
+              "ip": 0,
+              "Value #A": 1,
+              "Value #B": 2,
+              "Value #C": 3
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "type": "table",
+      "title": "פירוט: לא יציבים עכשיו",
+      "description": "ההתקנים במצב 'לא יציב' כרגע, עם מספר שינויי המצב בטווח הזמן הנבחר, אובדן החבילות וזמן ההלוך-חזור.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 16,
+        "y": 37
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "fields": ""
+        },
+        "sortBy": [
+          {
+            "displayName": "שינויים",
+            "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "center",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false,
+            "filterable": false
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "כתובת IP"
+            },
+            "properties": [
+              {
+                "id": "custom.align",
+                "value": "left"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "שינויים"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "yellow",
+                      "value": 2
+                    },
+                    {
+                      "color": "red",
+                      "value": 6
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "אובדן (%)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "yellow",
+                      "value": 1
+                    },
+                    {
+                      "color": "red",
+                      "value": 5
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "הלוך-חזור (ms)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ms"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "yellow",
+                      "value": 100
+                    },
+                    {
+                      "color": "red",
+                      "value": 300
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (target_id, ip) (changes(pinger_target_status{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}[$__range])) and on(target_id, ip) (max by (target_id, ip) (pinger_target_status{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}) == 1)",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (target_id, ip) (pinger_target_loss_pct{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}) and on(target_id, ip) (max by (target_id, ip) (pinger_target_status{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}) == 1)",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (target_id, ip) (pinger_target_rtt_ms{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}) and on(target_id, ip) (max by (target_id, ip) (pinger_target_status{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}) == 1)",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "joinByField",
+          "options": {
+            "byField": "ip",
+            "mode": "outer"
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Time 1": true,
+              "Time 2": true,
+              "Time 3": true,
+              "target_id": true,
+              "target_id 1": true,
+              "target_id 2": true,
+              "target_id 3": true
+            },
+            "renameByName": {
+              "ip": "כתובת IP",
+              "Value #A": "שינויים",
+              "Value #B": "אובדן (%)",
+              "Value #C": "הלוך-חזור (ms)"
+            },
+            "indexByName": {
+              "ip": 0,
+              "Value #A": 1,
+              "Value #B": 2,
+              "Value #C": 3
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "type": "table",
+      "title": "פירוט: איכות ירודה/גרועה עכשיו (זמינים)",
+      "description": "ההתקנים שזמינים (פעיל/לא יציב) אך איכותם ירודה או גרועה כרגע, עם המצב, אובדן החבילות וזמן ההלוך-חזור.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 24,
+        "x": 0,
+        "y": 44
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "fields": ""
+        },
+        "sortBy": [
+          {
+            "displayName": "איכות",
+            "desc": false
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "center",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false,
+            "filterable": false
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "כתובת IP"
+            },
+            "properties": [
+              {
+                "id": "custom.align",
+                "value": "left"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "מצב"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "מושבת",
+                        "color": "red",
+                        "index": 0
+                      },
+                      "1": {
+                        "text": "לא יציב",
+                        "color": "yellow",
+                        "index": 1
+                      },
+                      "2": {
+                        "text": "פעיל",
+                        "color": "green",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "איכות"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "גרועה",
+                        "color": "red",
+                        "index": 0
+                      },
+                      "1": {
+                        "text": "ירודה",
+                        "color": "orange",
+                        "index": 1
+                      },
+                      "2": {
+                        "text": "טובה",
+                        "color": "green",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "אובדן (%)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "yellow",
+                      "value": 1
+                    },
+                    {
+                      "color": "red",
+                      "value": 5
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "הלוך-חזור (ms)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ms"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "yellow",
+                      "value": 100
+                    },
+                    {
+                      "color": "red",
+                      "value": 300
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (target_id, ip) (pinger_target_status{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}) and on(target_id, ip) ((max by (target_id, ip) (pinger_target_quality{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}) < 2) and on(target_id, ip) (max by (target_id, ip) (pinger_target_status{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}) >= 1))",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (target_id, ip) (pinger_target_quality{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}) and on(target_id, ip) ((max by (target_id, ip) (pinger_target_quality{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}) < 2) and on(target_id, ip) (max by (target_id, ip) (pinger_target_status{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}) >= 1))",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (target_id, ip) (pinger_target_loss_pct{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}) and on(target_id, ip) ((max by (target_id, ip) (pinger_target_quality{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}) < 2) and on(target_id, ip) (max by (target_id, ip) (pinger_target_status{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}) >= 1))",
+          "format": "table",
+          "instant": true
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (target_id, ip) (pinger_target_rtt_ms{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}) and on(target_id, ip) ((max by (target_id, ip) (pinger_target_quality{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}) < 2) and on(target_id, ip) (max by (target_id, ip) (pinger_target_status{target_id=~\"$scope_targets\",target_id!~\"$excluded_targets\",target_id=~\"$critical_targets\"}) >= 1))",
+          "format": "table",
+          "instant": true
+        }
+      ],
+      "transformations": [
+        {
+          "id": "joinByField",
+          "options": {
+            "byField": "ip",
+            "mode": "outer"
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Time 1": true,
+              "Time 2": true,
+              "Time 3": true,
+              "Time 4": true,
+              "target_id": true,
+              "target_id 1": true,
+              "target_id 2": true,
+              "target_id 3": true,
+              "target_id 4": true
+            },
+            "renameByName": {
+              "ip": "כתובת IP",
+              "Value #A": "מצב",
+              "Value #B": "איכות",
+              "Value #C": "אובדן (%)",
+              "Value #D": "הלוך-חזור (ms)"
+            },
+            "indexByName": {
+              "ip": 0,
+              "Value #A": 1,
+              "Value #B": 2,
+              "Value #C": 3,
+              "Value #D": 4
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "refresh": "10s",
+  "schemaVersion": 39,
+  "style": "dark",
+  "tags": [
+    "pingo",
+    "network-health"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {
+          "selected": false,
+          "text": ".*",
+          "value": ".*"
+        },
+        "description": "מזהי התקנים בטווח - רשימה מספרית מופרדת בצינור (לדוגמה 1|5|10) או .* לכולם. מוגדר על ידי מעטפת האפליקציה דרך פרמטר URL.",
+        "hide": 2,
+        "includeAll": false,
+        "label": "התקנים בטווח",
+        "multi": false,
+        "name": "scope_targets",
+        "options": [
+          {
+            "selected": true,
+            "text": ".*",
+            "value": ".*"
+          }
+        ],
+        "query": ".*",
+        "skipUrlSync": false,
+        "type": "custom"
+      },
+      {
+        "name": "excluded_targets",
+        "type": "textbox",
+        "label": null,
+        "hide": 2,
+        "query": "^$",
+        "current": {
+          "selected": false,
+          "text": "^$",
+          "value": "^$"
+        },
+        "options": [],
+        "skipUrlSync": false
+      },
+      {
+        "name": "critical_targets",
+        "type": "textbox",
+        "label": null,
+        "hide": 2,
+        "query": ".*",
+        "current": {
+          "selected": false,
+          "text": ".*",
+          "value": ".*"
+        },
+        "options": [],
+        "skipUrlSync": false
+      }
+    ]
+  },
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "timepicker": {
+    "quick_ranges": [
+      {
+        "display": "שעה אחרונה",
+        "from": "now-1h",
+        "to": "now"
+      },
+      {
+        "display": "6 שעות אחרונות",
+        "from": "now-6h",
+        "to": "now"
+      },
+      {
+        "display": "12 שעות אחרונות",
+        "from": "now-12h",
+        "to": "now"
+      },
+      {
+        "display": "24 שעות",
+        "from": "now-24h",
+        "to": "now"
+      },
+      {
+        "display": "7 ימים",
+        "from": "now-7d",
+        "to": "now"
+      },
+      {
+        "display": "30 ימים",
+        "from": "now-30d",
+        "to": "now"
+      },
+      {
+        "display": "היום",
+        "from": "now/d",
+        "to": "now/d"
+      },
+      {
+        "display": "השבוע",
+        "from": "now/w",
+        "to": "now/w"
+      }
+    ]
+  },
+  "timezone": "browser",
+  "title": "בריאות הרשת",
+  "uid": "network-health",
+  "version": 3,
+  "weekStart": ""
+}

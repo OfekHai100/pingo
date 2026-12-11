@@ -1,0 +1,200 @@
+# ============================================================
+# Grafana — PVC + Deployment + ClusterIP Service
+#
+# Architecture:
+#   PostgreSQL  — calculation and history authority (ping_history, rollups, incidents)
+#   Prometheus  — Grafana's query layer (scraped pinger_* + remote-read pingo_*)
+#   Grafana     — interactive analytics UI, reached only via the backend /grafana proxy
+#
+# Regular users MUST use the authenticated /grafana subpath on the backend.
+# Direct port 3000 access is for admin/emergency use only — the NetworkPolicy
+# restricts ingress to the pinger-backend pod in production.
+# ============================================================
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: grafana-data
+  namespace: pingo
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: grafana
+  namespace: pingo
+  labels:
+    app: grafana
+    app.kubernetes.io/part-of: pingo
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: grafana
+  template:
+    metadata:
+      labels:
+        app: grafana
+    spec:
+      containers:
+        - name: grafana
+          # Pinned version — update here and in deploy/docker-compose.dev.yml together.
+          image: grafana/grafana:11.4.0
+          ports:
+            - containerPort: 3000
+          env:
+            # ── Security ────────────────────────────────────────────────────────
+            - name: GF_SECURITY_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: pinger-secrets
+                  key: GRAFANA_ADMIN_PASSWORD
+                  optional: true  # falls back to "admin" when secret is absent
+            - name: GF_SECURITY_ALLOW_EMBEDDING
+              value: "true"
+            - name: GF_SECURITY_COOKIE_SAMESITE
+              value: "none"
+            # ── Anonymous access ─────────────────────────────────────────────────
+            # Disabled — all access must go through the backend auth proxy.
+            - name: GF_AUTH_ANONYMOUS_ENABLED
+              value: "false"
+            # ── Auth proxy ───────────────────────────────────────────────────────
+            # The backend (grafana_embed_handler.go) validates embed tickets and
+            # injects X-Grafana-User before forwarding to Grafana.
+            - name: GF_AUTH_PROXY_ENABLED
+              value: "true"
+            - name: GF_AUTH_PROXY_HEADER_NAME
+              value: "X-Grafana-User"
+            - name: GF_AUTH_PROXY_AUTO_SIGN_UP
+              value: "true"
+            # Propagate the authenticated user to downstream datasource requests
+            # so the permission-aware proxy enforces per-user target visibility.
+            - name: GF_AUTH_PROXY_SEND_USER_HEADER
+              value: "true"
+            # Restrict auth proxy trust to the pinger-backend pod CIDR.
+            # Set to the pod network CIDR; empty means all IPs are trusted (dev only).
+            - name: GF_AUTH_PROXY_WHITELIST
+              valueFrom:
+                secretKeyRef:
+                  name: pinger-secrets
+                  key: GRAFANA_AUTH_PROXY_WHITELIST
+                  optional: true  # empty = any source trusted (acceptable inside cluster NetworkPolicy)
+            # ── Subpath URL ──────────────────────────────────────────────────────
+            # Grafana is proxied via the backend at /grafana/.
+            # These settings make Grafana embed its subpath in all asset URLs.
+            - name: GF_SERVER_ROOT_URL
+              value: "%(protocol)s://%(domain)s/grafana/"
+            - name: GF_SERVER_SERVE_FROM_SUB_PATH
+              value: "true"
+            # ── Datasource access ────────────────────────────────────────────────
+            # The permission-aware proxy datasource key is injected via Secret.
+            - name: GRAFANA_SERVICE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: pinger-secrets
+                  key: GRAFANA_SERVICE_KEY
+                  optional: true
+            # ── Misc ─────────────────────────────────────────────────────────────
+            - name: GF_CHECK_FOR_UPDATES
+              value: "false"
+            # Grafana 11.4.0 bundles xychart twice when this experimental migration is on.
+            - name: GF_FEATURE_TOGGLES_autoMigrateXYChartPanel
+              value: "false"
+            - name: GF_USERS_DEFAULT_THEME
+              value: "dark"
+          volumeMounts:
+            # Persistence
+            - name: grafana-data
+              mountPath: /var/lib/grafana
+            # Datasource provisioning
+            - name: grafana-provisioning
+              mountPath: /etc/grafana/provisioning/datasources/datasource.yml
+              subPath: datasource.yml
+              readOnly: true
+            - name: grafana-provisioning-alerting
+              mountPath: /etc/grafana/provisioning/alerting
+            - name: grafana-provisioning-plugins
+              mountPath: /etc/grafana/provisioning/plugins
+            # Dashboard provider config
+            - name: grafana-provisioning
+              mountPath: /etc/grafana/provisioning/dashboards/dashboard.yml
+              subPath: dashboard.yml
+              readOnly: true
+            # Dashboards (device-metrics kept through Prompt 21 for compatibility)
+            - name: grafana-provisioning
+              mountPath: /etc/grafana/provisioning/dashboards/device-metrics.json
+              subPath: device-metrics.json
+              readOnly: true
+            - name: grafana-provisioning
+              mountPath: /etc/grafana/provisioning/dashboards/device-insights.json
+              subPath: device-insights.json
+              readOnly: true
+            - name: grafana-provisioning
+              mountPath: /etc/grafana/provisioning/dashboards/network-health.json
+              subPath: network-health.json
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 3000
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            # Explicit -- see k8s/postgres.yaml's readinessProbe comment: the
+            # default 1s timeoutSeconds is too tight on a resource-constrained
+            # node.
+            timeoutSeconds: 5
+          startupProbe:
+            httpGet:
+              path: /api/health
+              port: 3000
+            periodSeconds: 5
+            failureThreshold: 30
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: 3000
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "100m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
+      volumes:
+        - name: grafana-data
+          persistentVolumeClaim:
+            claimName: grafana-data
+        - name: grafana-provisioning
+          configMap:
+            name: grafana-provisioning
+        - name: grafana-provisioning-alerting
+          emptyDir: {}
+        - name: grafana-provisioning-plugins
+          emptyDir: {}
+---
+# ClusterIP — Grafana is not directly accessible from outside the cluster.
+# Regular users reach it exclusively via the backend /grafana proxy path.
+# For emergency direct admin access, use: kubectl port-forward svc/grafana 3000:3000
+apiVersion: v1
+kind: Service
+metadata:
+  name: grafana
+  namespace: pingo
+  labels:
+    app: grafana
+    app.kubernetes.io/part-of: pingo
+spec:
+  type: ClusterIP
+  selector:
+    app: grafana
+  ports:
+    - port: 3000
+      targetPort: 3000
